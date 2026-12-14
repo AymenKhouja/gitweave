@@ -588,6 +588,19 @@ class WorkspaceConfig:
         self.__dict__.pop("keyword_index", None)
 
 
+def _check_dependencies(config: WorkspaceConfig) -> None:
+    """Refuse a registry whose dependencies form a cycle.
+
+    A cycle used to load silently and break the ordering commands later.
+    Names in depends_on that are not repos here are allowed: they are
+    external dependencies, outside the workspace, and are ignored.
+
+    Raises:
+        CircularDependencyError: If the dependencies form a cycle.
+    """
+    config.topological_sort()
+
+
 class ConfigManager:
     """Manages workspace configuration loading and caching.
 
@@ -690,6 +703,7 @@ class ConfigManager:
             )
 
         config = self._parse_config(data)
+        _check_dependencies(config)
         self._config_cache = config
         return config
 

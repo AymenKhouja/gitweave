@@ -428,10 +428,9 @@ class TestCircularDependencies:
             yaml.dump(registry_data, f)
 
         manager = ConfigManager(workspace_root=temp_workspace)
-        config = manager.load_registry()
-
+        # a cycle is refused when the registry loads, not later mid-command
         with pytest.raises(CircularDependencyError) as exc_info:
-            config.get_dependencies("repo-a")
+            manager.load_registry()
 
         # Verify cycle information
         assert len(exc_info.value.cycle) > 0
@@ -453,10 +452,8 @@ class TestCircularDependencies:
             yaml.dump(registry_data, f)
 
         manager = ConfigManager(workspace_root=temp_workspace)
-        config = manager.load_registry()
-
         with pytest.raises(CircularDependencyError):
-            config.get_dependencies("repo-a")
+            manager.load_registry()
 
     def test_topological_sort_with_cycle(self, temp_workspace):
         """Test topological sort detects cycles."""
@@ -479,10 +476,8 @@ class TestCircularDependencies:
             yaml.dump(registry_data, f)
 
         manager = ConfigManager(workspace_root=temp_workspace)
-        config = manager.load_registry()
-
         with pytest.raises(CircularDependencyError):
-            config.topological_sort()
+            manager.load_registry()
 
 
 # =============================================================================
