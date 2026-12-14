@@ -11,7 +11,7 @@ GitWeave is a Python library and CLI tool designed to simplify development acros
 - **Intelligent Repository Suggestions** - Analyze task descriptions to recommend which repositories need changes
 - **Provider-Agnostic Architecture** - Extensible plugin system supporting multiple Git providers (GitHub, with GitLab/Bitbucket planned)
 - **Typed** - Type hints throughout, with Protocol-based interfaces for testing
-- **Git Pass-Through** - Any git command GitWeave doesn't define itself runs across all repos. With `alias git=gitweave`, `git` stays plain git outside a workspace and inside its repos; `gw` is a short alias
+- **Git Pass-Through** - Any git command GitWeave doesn't define itself runs across all repos. With `alias git=gitweave`, `git` stays plain git inside a workspace's repos and outside a workspace (there, only `setup`, `pr`, `wiki` and `suggest` run GitWeave); `gw` is a short alias
 
 ## Architecture Overview
 
@@ -19,13 +19,15 @@ GitWeave is a Python library and CLI tool designed to simplify development acros
 gitweave/
 ├── core/           # Provider-agnostic abstractions (config, types, protocols, exceptions)
 ├── cli/            # Command-line interface using Click (GitWeaveGroup pass-through)
-│   ├── commands/   # Individual CLI commands (init, status, branch, commit, etc.)
+│   ├── commands/   # Individual CLI commands (setup, status, branch, commit, wiki, etc.)
+│   ├── pr_router.py # Routes `gitweave pr` to the active provider's commands
 │   └── helpers.py  # Pass-through engine, command classification, error handling
 ├── git/            # Git operations using GitPython
 ├── providers/      # Git hosting provider implementations
 │   └── github/     # GitHub provider with PR operations
 │       └── plugins/# GitHub-specific PR command plugins
 ├── plugins/        # Generic plugin infrastructure
+├── integrations/   # Optional quire wiki, PR descriptions and reviewer suggestions
 ├── utils/          # Utility functions (retry logic, etc.)
 └── detector.py     # Repository suggestion engine
 ```
@@ -36,7 +38,7 @@ gitweave/
 ┌─────────────────────────────────────────────────────────────────┐
 │                          CLI Layer                               │
 │  ┌─────────┐ ┌────────┐ ┌────────┐ ┌──────────┐ ┌───────────┐  │
-│  │  init   │ │ status │ │ branch │ │  commit  │ │ pr create │  │
+│  │  setup  │ │ status │ │ branch │ │  commit  │ │ pr create │  │
 │  └────┬────┘ └───┬────┘ └───┬────┘ └────┬─────┘ └─────┬─────┘  │
 └───────┼──────────┼──────────┼───────────┼─────────────┼────────┘
         │          │          │           │             │
@@ -59,10 +61,10 @@ gitweave/
 ## Installation
 
 ```bash
-# Install with pip
-pip install gitweave
+# Install from GitHub
+pip install git+https://github.com/AymenKhouja/gitweave.git
 
-# Or install in development mode
+# Or, from a clone, in development mode
 pip install -e .
 
 # Verify installation
@@ -73,46 +75,54 @@ gitweave --version
 
 - Python 3.12 or higher
 - Git installed and configured
-- GitHub CLI (`gh`) for GitHub operations - [Install guide](https://cli.github.com/)
+- GitHub CLI (`gh`), logged in with `gh auth login`, for the `pr` commands only - [Install guide](https://cli.github.com/)
 
 ## Quick Start
 
-### 1. Initialize a Workspace
+### 1. Set Up a Workspace
+
+Make an empty folder. It becomes the workspace root.
 
 ```bash
-# Create workspace directory
 mkdir my-workspace && cd my-workspace
-
-# Initialize with gitweave
-gitweave init
+mkdir .workspace
 ```
 
-This creates a `.workspace/registry.yaml` file where you define your repositories:
+Describe your repositories in `.workspace/registry.yaml`:
 
 ```yaml
-version: "1.0"
 repos:
-  frontend:
-    url: git@github.com:myorg/frontend.git
-    type: deployment
-    depends_on: [shared-lib]
-
-  backend:
-    url: git@github.com:myorg/backend.git
-    type: deployment
-    depends_on: [shared-lib]
-
   shared-lib:
     url: git@github.com:myorg/shared-lib.git
     type: library
     primary: true
 
+  api-service:
+    url: git@github.com:myorg/api-service.git
+    type: deployment
+    depends_on: [shared-lib]
+
+  ml-models:
+    url: git@github.com:myorg/ml-models.git
+    type: deployment
+    depends_on: [shared-lib]
+
 suggestion_rules:
-  - keywords: [ui, component, react]
-    repos: [frontend]
   - keywords: [api, endpoint, service]
-    repos: [backend]
+    repos: [api-service]
+  - keywords: [model, training, inference]
+    repos: [ml-models]
 ```
+
+Then clone every repository into `repos/`:
+
+```bash
+gitweave setup -y
+```
+
+Without `-y`, `setup` sees the existing `.workspace/` folder and asks before going on.
+Other options: `--workspace-dir` (default: the current folder) and `--registry <file>`
+(copy a registry from elsewhere into `.workspace/`).
 
 ### 2. Check Workspace Status
 
@@ -128,7 +138,8 @@ Shows the current branch, uncommitted changes, and ahead/behind status for all r
 gitweave branch feature/new-feature
 ```
 
-Creates the branch across all repositories simultaneously.
+Creates the branch in every repository (`--repos a,b` limits it). `branch`, `commit` and
+`push` ask for confirmation; pass `-y` to skip it (useful for scripts and agents).
 
 ### 4. Make Changes and Commit
 
@@ -138,6 +149,9 @@ Creates the branch across all repositories simultaneously.
 gitweave commit -m "Add new feature" -a
 ```
 
+`commit` only touches repos with uncommitted changes. Its `-a` runs `git add -A`, so it also
+adds untracked files, unlike `git commit -a`.
+
 ### 5. Push and Create Cross-Linked PRs
 
 ```bash
@@ -146,26 +160,26 @@ gitweave pr create --title "Add new feature" --body "Implements feature X"
 ```
 
 GitWeave automatically:
-- Creates PRs in dependency order (shared-lib first, then frontend/backend)
+- Creates PRs in dependency order (shared-lib first, then api-service and ml-models)
 - Adds cross-reference links in each PR body
-- Handles the complexity of multi-repo coordination
 
 ## CLI Commands
 
 | Command | Description |
 |---------|-------------|
-| `gitweave init` | Initialize workspace and clone repositories |
+| `gitweave setup` | Create the workspace folders and clone repositories |
 | `gitweave status` | Show status across all repositories |
 | `gitweave diff` | Show changes summary |
 | `gitweave sync` | Pull latest changes from all remotes |
-| `gitweave branch <name>` | Create branch across all repos |
-| `gitweave checkout <branch>` | Switch to branch across repos |
-| `gitweave commit -m <msg>` | Commit changes |
-| `gitweave push [-u]` | Push to remote |
+| `gitweave branch <name>` | Create branch in all repos |
+| `gitweave checkout <branch>` | Switch to branch in all repos |
+| `gitweave commit -m <msg> [-a]` | Commit in repos with changes |
+| `gitweave push [-u]` | Push repos with unpushed commits |
 | `gitweave pr create` | Create cross-linked PRs |
 | `gitweave pr list` | List open PRs |
 | `gitweave pr merge` | Merge PRs in dependency order |
 | `gitweave suggest <task>` | Get repository recommendations |
+| `gitweave wiki build` / `view` / `ask` | Optional wiki of the repos, built by quire |
 | `gitweave <git-cmd> [args]` | Run any git command across all repos (pass-through) |
 | `gitweave help <cmd>` | Show git's man-page help for any command |
 | `gw <any-command>` | Short alias for `gitweave` (identical behavior) |
@@ -177,7 +191,7 @@ GitWeave automatically:
 Provider-agnostic core abstractions including:
 
 - **`ConfigManager`** - Loads and manages workspace configuration from `registry.yaml`
-- **`WorkspaceConfig`** - Immutable configuration with dependency resolution
+- **`WorkspaceConfig`** - Parsed configuration with dependency resolution (a plain dataclass; `RepoConfig` and `QuireSettings` are frozen)
 - **`GitOperationsProtocol`** - Interface for git operations
 - **`GitHubOperationsProtocol`** - Interface for GitHub operations
 - **Exception hierarchy** - Actionable error messages with suggestions
@@ -187,7 +201,7 @@ from gitweave import ConfigManager, WorkspaceConfig
 
 config_manager = ConfigManager()
 config = config_manager.load_registry()
-print(config.repo_names)  # ['frontend', 'backend', 'shared-lib']
+print(config.repo_names)  # ['shared-lib', 'api-service', 'ml-models']
 ```
 
 ### `gitweave.git`
@@ -265,17 +279,17 @@ from gitweave.detector import RepoSuggestionEngine
 engine = RepoSuggestionEngine(config)
 suggestions = engine.suggest("fix authentication bug in API")
 for s in suggestions:
-    print(f"{s.repo} ({int(s.confidence*100)}%): {', '.join(s.reasons)}")
+    print(s)  # e.g. "api-service (100%): keyword: api"
 ```
 
-### `gitweave.cli.helpers` (Pass-Through Engine)
+### Pass-Through Engine (`gitweave.cli.helpers`, `gitweave.git.operations`)
 
 Git pass-through execution and command classification:
 
-- **`find_real_git()` / `get_real_git()`** - Discovers the real git binary, avoiding recursive calls when aliased as `git`. Supports `GITWEAVE_GIT_PATH` env override
+- **`find_real_git()` / `get_real_git()`** (in `gitweave.git.operations`) - Discovers the real git binary, avoiding recursive calls when aliased as `git`. Supports `GITWEAVE_GIT_PATH` env override
 - **`is_destructive_command()`** - Detects destructive commands (`reset --hard`, `clean -f`, `push --force`, etc.) for confirmation prompts
 - **`is_interactive_command()`** - Detects interactive commands (`rebase -i`, `add -p`, `mergetool`) for sequential per-repo execution
-- **`run_git_in_repos()`** - Executes git commands across multiple repos with three modes: TTY (colored headers), pipe (raw output), and interactive (per-repo prompts)
+- **`run_git_in_repos()`** - Executes git commands across multiple repos with three modes: TTY (colored headers), pipe (`[repo]` label lines unless `label=False`), and interactive (one repo at a time)
 - **`print_passthrough_summary()`** - Shows failure summary table when any repo fails
 - **`PassthroughResult`** - Dataclass capturing per-repo command results
 
@@ -291,7 +305,7 @@ is_destructive_command(["log"])              # False
 results = run_git_in_repos(
     git_binary=get_real_git(),
     git_args=["log", "--oneline", "-5"],
-    repos=["frontend", "backend"],
+    repos=["shared-lib", "api-service"],
     repos_dir=workspace_root / "repos",
     console=console,
 )
@@ -398,14 +412,15 @@ plugin = StatsPlugin()
 GitWeave provides actionable error messages with suggestions:
 
 ```python
-from gitweave import GitWeaveError, WorkspaceNotFoundError
+from gitweave import ConfigManager
+from gitweave.core.exceptions import WorkspaceNotFoundError
 
 try:
     config_manager = ConfigManager()
     config = config_manager.load_registry()
 except WorkspaceNotFoundError as e:
     print(e.message)      # "Could not find workspace root..."
-    print(e.suggestion)   # "Run `gitweave init` to create a new workspace..."
+    print(e.suggestion)   # how to fix it
 ```
 
 ## Development

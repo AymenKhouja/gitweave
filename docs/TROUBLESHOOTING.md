@@ -7,202 +7,202 @@ Common issues and solutions when using GitWeave.
 - [Installation Issues](#installation-issues)
 - [Workspace Issues](#workspace-issues)
 - [Git Operation Issues](#git-operation-issues)
-- [GitHub/PR Issues](#github-pr-issues)
+- [GitHub/PR Issues](#githubpr-issues)
 - [Configuration Issues](#configuration-issues)
 - [General Tips](#general-tips)
+
+## How errors look
+
+Most GitWeave errors are printed in a red box titled "GitWeave Error":
+
+```
+╭─────────────────── GitWeave Error ───────────────────╮
+│ Error: <what went wrong>                             │
+│                                                      │
+│ Suggestion: <what to do about it>                    │
+╰──────────────────────────────────────────────────────╯
+```
+
+Some checks (for example in `pr create`) print a plain `Error:` line instead. The messages
+below are the ones the code prints.
 
 ## Installation Issues
 
 ### "command not found: gitweave"
 
-**Problem:** Shell can't find the gitweave executable.
+**Problem:** Your shell can't find the `gitweave` command.
 
 **Solutions:**
 
-1. Make sure you installed the package:
+1. Install the package:
    ```bash
-   cd gitweave-workspace
-   uv pip install -e .
+   pip install git+https://github.com/AymenKhouja/gitweave.git
+   # in a uv virtual environment:
+   uv pip install git+https://github.com/AymenKhouja/gitweave.git
    ```
 
-2. Use the explicit path:
-   ```bash
-   gitweave status
-   ```
+2. Make sure the environment you installed into is active. The install adds two
+   commands, `gitweave` and `gw` (a short alias), to that environment's `bin/` folder.
 
-3. Add to PATH (optional):
+3. Check that the command is found:
    ```bash
-   export PATH="$PATH:$(pwd)"
+   which gitweave gw
    ```
 
 ### "ModuleNotFoundError: No module named 'gitweave'"
 
-**Problem:** Python can't find the gitweave package.
+**Problem:** The `gitweave` command runs a Python that doesn't have the package.
 
 **Solutions:**
 
-1. Ensure you're running from the workspace directory:
+1. Reinstall into the environment you are using:
    ```bash
-   cd /path/to/gitweave-workspace
-   gitweave status
+   pip install git+https://github.com/AymenKhouja/gitweave.git
    ```
 
-2. Reinstall the package:
+2. Check which Python is used:
    ```bash
-   uv pip install -e .
+   python -c "import sys; print(sys.executable)"
    ```
-
-3. Check Python path:
-   ```python
-   import sys
-   print(sys.path)
-   ```
-
-### "uv: command not found"
-
-**Problem:** uv package manager is not installed.
-
-**Solution:**
-
-Install uv:
-```bash
-# Linux/macOS
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# Or use pip
-pip install uv
-```
 
 ## Workspace Issues
 
-### "Workspace not initialized"
+### A command behaves like plain git, or says "not a git repository"
 
-**Problem:** GitWeave can't find `.workspace/registry.yaml`.
+**Problem:** You ran GitWeave outside a workspace, or inside one of its repos.
 
-**Full error:**
-```
-✗ Error: Workspace not initialized
+GitWeave looks for a `.workspace/` folder in the current directory and its parents.
 
-💡 Suggestion: Run `gitweave init` to create workspace structure
-```
+- **Outside a workspace**, only the commands git doesn't have (`setup`, `pr`, `wiki`,
+  `suggest`) run GitWeave. Everything else, including `--help`, `--version` and `init`,
+  is plain git. So `gitweave status` outside a workspace prints git's own error:
+  ```
+  fatal: not a git repository (or any of the parent directories): .git
+  ```
+- **Inside one of the repos** (`repos/<name>/...`), every command is plain git.
+- **`pr` or `suggest` outside a workspace** fail with:
+  ```
+  Error: Could not find workspace root (.workspace directory) starting from: /your/dir
+
+  Suggestion: Run `gitweave setup` to create a new workspace, or navigate to an
+  existing workspace directory.
+  ```
 
 **Solutions:**
 
-1. You're not in the workspace directory:
+1. Go to your workspace root (the folder that holds `.workspace/`):
    ```bash
-   cd /path/to/gitweave-workspace
+   cd ~/my-ws
    gitweave status
    ```
 
-2. The `.workspace` directory doesn't exist:
+2. No workspace yet? Make one: write `.workspace/registry.yaml` (see below), then:
    ```bash
-   mkdir -p .workspace
-   # Create registry.yaml with your repo config
-   ```
-
-3. Registry file is missing:
-   ```bash
-   # Create .workspace/registry.yaml
-   # See USER_GUIDE.md for template
+   gitweave setup
    ```
 
 ### "Registry not found"
 
-**Problem:** `.workspace/registry.yaml` doesn't exist.
+**Problem:** There is a `.workspace/` folder but no `.workspace/registry.yaml`.
+
+**Full error:**
+```
+Error: Registry not found: /your/ws/.workspace/registry.yaml (in /your/ws/.workspace/registry.yaml)
+
+Suggestion: Ensure you are in a gitweave workspace directory with a .workspace folder.
+Run `gitweave setup` to create a new workspace.
+```
 
 **Solution:**
 
-Create the file:
+Create the file, or run `gitweave setup`, which writes a template registry when none
+exists. A minimal registry:
 ```bash
 cat > .workspace/registry.yaml << 'EOF'
-version: 1.0
-
 repos:
-  your-repo:
-    url: git@github.com:yourorg/your-repo.git
+  shared-lib:
+    url: git@github.com:your-org/shared-lib.git
     type: library
     depends_on: []
     test_command: pytest tests/
+  api-service:
+    url: git@github.com:your-org/api-service.git
+    depends_on: [shared-lib]
 
 suggestion_rules:
-  - keywords: [test]
-    repos: [your-repo]
-
-pr_template: |
-  ## Summary
-  {description}
-
-  ## Related Changes
-  {related_prs}
+  - keywords: [auth, login]
+    repos: [shared-lib, api-service]
 EOF
 ```
 
-### "No repositories found in repos/"
+### Repos are missing from repos/
 
-**Problem:** No cloned repositories in `repos/` directory.
+**Problem:** `gitweave status` shows "not cloned", or prints:
+```
+Repos directory does not exist.
+Run 'gitweave setup' to clone repositories.
+```
 
 **Solutions:**
 
-1. Run `gitweave init` to clone all repos:
+1. Clone every repo in the registry:
    ```bash
-   gitweave init
+   gitweave setup
    ```
 
-2. Manually clone repos:
+2. Clone one by hand, into `repos/` under the name used in the registry:
    ```bash
-   cd repos
-   git clone git@github.com:yourorg/your-repo.git
-   cd ..
+   git clone git@github.com:your-org/shared-lib.git repos/shared-lib
    ```
 
-3. Check registry.yaml has repos configured:
+3. Check that the registry lists your repos:
    ```bash
    cat .workspace/registry.yaml
    ```
 
 ## Git Operation Issues
 
-### "Uncommitted changes detected"
+### "The following repositories have uncommitted changes"
 
-**Problem:** Trying to create PRs with uncommitted changes.
+**Problem:** `gitweave pr create` found repos with uncommitted changes.
 
 **Full error:**
 ```
-✗ Error: Uncommitted changes detected in: ml-models, api-service
+Error: The following repositories have uncommitted changes:
+  * ml-models (2 modified, 1 untracked)
 
-💡 Suggestion: Commit your changes first:
-   gitweave commit -m 'Your message' -a
+Commit your changes first:
+  gitweave commit -m "Your commit message" -a
 ```
 
 **Solutions:**
 
-1. Commit your changes:
+1. Commit your changes (`-a` stages everything, untracked files included, like `git add -A`):
    ```bash
    gitweave commit -m "feat: add new feature" -a
    ```
 
-2. Stash changes temporarily:
+2. Stash changes in one repo:
    ```bash
-   cd repos/ml-models
-   git stash
-   cd ../..
+   gitweave stash --gw-repos=ml-models
    ```
 
-3. View what's uncommitted:
+3. See what's uncommitted:
    ```bash
    gitweave diff
    ```
 
-### "Branches not pushed to remote"
+### "The following repositories have not been pushed"
 
-**Problem:** Trying to create PRs without pushing branches.
+**Problem:** `gitweave pr create` found branches that aren't on the remote yet.
 
 **Full error:**
 ```
-✗ Error: Branches not pushed to remote: ml-models, api-service
+Error: The following repositories have not been pushed:
+  * ml-models (branch: feature/PROJ-123-description)
 
-💡 Suggestion: Push your changes first:
-   gitweave push -u
+Push your changes first:
+  gitweave push -u
 ```
 
 **Solutions:**
@@ -212,48 +212,43 @@ EOF
    gitweave push -u
    ```
 
-2. Check remote tracking:
+2. Check remote tracking (`branch` is GitWeave's own command at the workspace root, so
+   ask git inside the repo):
    ```bash
    cd repos/ml-models
    git branch -vv
    cd ../..
    ```
 
-3. Set upstream manually:
-   ```bash
-   cd repos/ml-models
-   git push -u origin feature/your-branch
-   cd ../..
-   ```
+### "No repositories with feature branches found"
 
-### "Currently on base branch"
-
-**Problem:** Trying to create PRs while on main/master branch.
+**Problem:** `gitweave pr create` found no repo with work that isn't on the base branch.
+Repos on the base branch itself (default `main`) are left out.
 
 **Full error:**
 ```
-✗ Error: Cannot create PR from base branch
-
-💡 Suggestion: Create a feature branch first:
-   gitweave branch feature/DC-XXX-description
+No repositories with feature branches found.
+Hint: Create a branch with 'gitweave branch <name>' first.
 ```
 
 **Solutions:**
 
-1. Create a feature branch:
+1. Create a feature branch (in every repo by default) and commit to it:
    ```bash
-   gitweave branch feature/PROJ-456-new-feature
+   gitweave branch feature/PROJ-123-description
    ```
 
-2. Check which branch you're on:
+2. Check which branch each repo is on:
    ```bash
    gitweave status
    ```
 
-3. Switch to existing feature branch:
+3. Switch to an existing feature branch:
    ```bash
    gitweave checkout feature/existing-branch
    ```
+
+4. If your base branch isn't `main`, say so: `gitweave pr create --base develop`.
 
 ### "fatal: refusing to merge unrelated histories"
 
@@ -295,7 +290,7 @@ EOF
    ssh -T git@github.com
    ```
 
-2. Add SSH key to GitHub:
+2. Add an SSH key to GitHub:
    ```bash
    # Generate key if needed
    ssh-keygen -t ed25519 -C "your_email@example.com"
@@ -303,7 +298,7 @@ EOF
    # Copy public key
    cat ~/.ssh/id_ed25519.pub
 
-   # Add to GitHub: Settings → SSH and GPG keys → New SSH key
+   # Add to GitHub: Settings > SSH and GPG keys > New SSH key
    ```
 
 3. Use HTTPS instead of SSH:
@@ -311,50 +306,46 @@ EOF
    # In .workspace/registry.yaml
    repos:
      your-repo:
-       url: https://github.com/yourorg/your-repo.git
+       url: https://github.com/your-org/your-repo.git
    ```
 
-### "Repository not found"
+### A repo name isn't recognised
 
-**Problem:** Git can't find the specified repository path.
+**Problem:** A command says a repo doesn't exist, or skips it.
 
 **Solutions:**
 
-1. Check the repo exists:
+1. Check the repo is cloned:
    ```bash
    ls repos/
    ```
 
-2. Check spelling in command:
+2. Check the name matches the registry exactly:
    ```bash
-   gitweave status --repos your-repo  # Make sure name matches
+   gitweave status                         # lists every registered repo
+   gitweave commit -m "fix" --repos=api-service
    ```
 
-3. Re-clone the repository:
+3. Clone it again:
    ```bash
-   cd repos
-   git clone git@github.com:yourorg/your-repo.git
-   cd ..
+   gitweave setup
    ```
 
 ## GitHub/PR Issues
 
-### "gh CLI not found"
+Only the `pr` commands need the GitHub CLI (`gh`).
 
-**Problem:** GitHub CLI (`gh`) is not installed.
+### "GitHub CLI (gh) is not installed"
 
 **Full error:**
 ```
-✗ Error: GitHub CLI (gh) not found
-
-💡 Suggestion: Install gh CLI:
-   macOS: brew install gh
-   Linux: https://cli.github.com/
+Error: GitHub CLI (gh) is not installed.
+Install it from: https://cli.github.com/
 ```
 
 **Solutions:**
 
-1. Install gh CLI:
+1. Install gh:
    ```bash
    # macOS
    brew install gh
@@ -365,8 +356,7 @@ EOF
    # Fedora
    sudo dnf install gh
 
-   # From source
-   # https://github.com/cli/cli/releases
+   # Other: https://github.com/cli/cli/releases
    ```
 
 2. Verify installation:
@@ -374,15 +364,12 @@ EOF
    gh --version
    ```
 
-### "gh CLI not authenticated"
-
-**Problem:** GitHub CLI is not authenticated.
+### "GitHub CLI is not authenticated"
 
 **Full error:**
 ```
-✗ Error: GitHub CLI not authenticated
-
-💡 Suggestion: Run: gh auth login
+Error: GitHub CLI is not authenticated.
+Run: gh auth login
 ```
 
 **Solutions:**
@@ -392,9 +379,9 @@ EOF
    gh auth login
    ```
 
-2. Choose authentication method:
-   - Login via browser (recommended)
-   - Use personal access token
+2. Choose an authentication method:
+   - Login via browser
+   - Personal access token
 
 3. Verify authentication:
    ```bash
@@ -407,20 +394,24 @@ EOF
 
 **Solutions:**
 
-1. View existing PR:
+1. View existing PRs:
    ```bash
    gitweave pr list
    ```
 
-2. Push more commits to update existing PR:
+2. Push more commits to update the existing PR:
    ```bash
-   # Make changes
    gitweave commit -m "feat: additional changes" -a
    gitweave push
-   # PR automatically updates
+   # The PR updates on its own
    ```
 
-3. Close old PR and create new one:
+3. Change its title or body:
+   ```bash
+   gitweave pr edit api-service --title "New title"
+   ```
+
+4. Close the old PR and create a new one:
    ```bash
    cd repos/your-repo
    gh pr close your-branch
@@ -430,20 +421,19 @@ EOF
 
 ### "PR creation failed"
 
-**Problem:** gh CLI couldn't create the PR.
+**Problem:** gh couldn't create the PR.
 
 **Possible causes:**
 
 1. **No permission:**
    ```bash
    # Verify you have write access to the repo
-   gh repo view yourorg/your-repo
+   gh repo view your-org/your-repo
    ```
 
 2. **No commits on branch:**
    ```bash
-   # Make sure you have commits
-   gitweave diff
+   gitweave log --oneline main..HEAD
    ```
 
 3. **Branch not pushed:**
@@ -451,13 +441,12 @@ EOF
    gitweave push -u
    ```
 
-4. **Default branch doesn't exist:**
-   ```bash
-   # Check remote branches
-   cd repos/your-repo
-   git branch -r
-   cd ../..
+4. **Base branch doesn't exist.** `pr create` targets `--base` (default `main`) and
+   skips repos without it:
    ```
+   Skipping repositories with no 'main' branch: ml-models
+   ```
+   Pass the right one: `gitweave pr create --base develop`.
 
 ### "Rate limit exceeded"
 
@@ -465,26 +454,29 @@ EOF
 
 **Solutions:**
 
-1. Wait for rate limit reset:
+1. Check when the limit resets:
    ```bash
    gh api rate_limit
    ```
 
-2. Authenticate if not already:
+2. Make sure gh is authenticated (authenticated requests have a higher limit):
    ```bash
-   gh auth login
-   ```
-
-3. Use authenticated requests (higher limit):
-   ```bash
-   gh auth status  # Should show "Logged in"
+   gh auth status
    ```
 
 ## Configuration Issues
 
-### "Invalid configuration format"
+### "Failed to parse registry.yaml"
 
-**Problem:** `registry.yaml` has syntax errors.
+**Problem:** `registry.yaml` has YAML syntax errors.
+
+**Full error:**
+```
+Error: Failed to parse registry.yaml: <YAML parser message> (in /your/ws/.workspace/registry.yaml)
+
+Suggestion: Check your YAML syntax. Common issues include incorrect indentation or
+missing colons.
+```
 
 **Solutions:**
 
@@ -495,55 +487,53 @@ EOF
 
 2. Common issues:
    ```yaml
-   # ✗ Wrong: inconsistent indentation
+   # Wrong: inconsistent indentation
    repos:
      repo1:
        url: ...
         type: ...  # Too much indent
 
-   # ✓ Correct: consistent indentation
+   # Right: consistent indentation
    repos:
      repo1:
        url: ...
        type: ...
 
-   # ✗ Wrong: missing colon
+   # Wrong: missing colon
    repos
      repo1:
 
-   # ✓ Correct: colon after key
+   # Right: colon after key
    repos:
      repo1:
    ```
 
-3. Use a YAML validator online or in your IDE
-
 ### "Circular dependency detected"
 
-**Problem:** Repositories have circular dependencies.
+**Problem:** Repositories depend on each other in a loop. This shows up when GitWeave
+sorts repos by dependency, for example in `pr create` and `pr merge`.
 
 **Full error:**
 ```
-✗ Error: Circular dependency detected
+Error: Circular dependency detected: repo-a -> repo-b -> repo-a
 
-💡 Suggestion: Check your registry.yaml for circular depends_on relationships
+Suggestion: Review the depends_on configuration in .workspace/registry.yaml and remove
+the circular reference.
 ```
 
 **Solutions:**
 
-1. Find the cycle:
+1. Find the cycle (the error names it):
    ```yaml
-   # Example of circular dependency
    repos:
      repo-a:
        depends_on: [repo-b]
      repo-b:
-       depends_on: [repo-a]  # Circular!
+       depends_on: [repo-a]  # Circular
    ```
 
-2. Fix by removing circular dependency:
+2. Make the dependency one-way:
    ```yaml
-   # Fixed: one-way dependency
    repos:
      repo-a:
        depends_on: []
@@ -551,73 +541,52 @@ EOF
        depends_on: [repo-a]
    ```
 
-3. Visualize dependencies to find the cycle:
-   ```bash
-   # Create a simple visualization
-   grep -A 3 "depends_on" .workspace/registry.yaml
-   ```
+### Repository type
 
-### "Unknown repository type"
+Valid types are `library`, `framework`, `deployment` and `research`. The default is
+`library`. An unknown type is not an error: it is quietly read as `library`, so check
+the spelling.
 
-**Problem:** Repository type is not valid.
-
-**Valid types:**
-- `library`
-- `deployment`
-- `research`
-
-**Solution:**
-
-Fix the type in registry.yaml:
 ```yaml
 repos:
   your-repo:
-    type: library  # Must be library, deployment, or research
+    type: library  # library, framework, deployment or research
 ```
 
-### "Missing dependency"
+### A dependency that isn't in the registry
 
-**Problem:** Repository depends on a repo not in registry.yaml.
+A name in `depends_on` that isn't a repo in the registry is ignored, with no error. The
+repo is then ordered as if that dependency didn't exist. If the order of PRs or merges
+looks wrong, check that every `depends_on` name matches a repo:
 
-**Full error:**
-```
-✗ Error: Missing dependency: repo-x
-
-💡 Suggestion: Add repo-x to your registry.yaml
-```
-
-**Solution:**
-
-Add the missing repository:
 ```yaml
 repos:
-  repo-x:
-    url: git@github.com:yourorg/repo-x.git
-    type: library
+  shared-lib:
+    url: git@github.com:your-org/shared-lib.git
     depends_on: []
 
-  repo-y:
-    depends_on: [repo-x]  # Now repo-x is defined
+  api-service:
+    url: git@github.com:your-org/api-service.git
+    depends_on: [shared-lib]  # must match a repo name above
 ```
 
 ## General Tips
 
 ### Debug Mode
 
-Enable verbose output:
+Show full tracebacks, with local variables, for unexpected errors:
 
 ```bash
-# Set environment variable
 export GITWEAVE_DEBUG=1
 gitweave status
 
-# Or inline
-GITWEAVE_DEBUG=1 gitweave status
+# Or for one command
+gitweave --debug status
 ```
 
 ### Check Git Status Manually
 
-When gitweave status seems wrong:
+When `gitweave status` seems wrong:
 
 ```bash
 cd repos/your-repo
@@ -631,24 +600,19 @@ cd ../..
 
 ```bash
 # Pretty-print your config
-python -c "import yaml; import json; print(json.dumps(yaml.safe_load(open('.workspace/registry.yaml')), indent=2))"
+python -c "import yaml, json; print(json.dumps(yaml.safe_load(open('.workspace/registry.yaml')), indent=2))"
 ```
 
 ### Check Dependency Order
 
-```bash
-# View repos in dependency order
-python << 'EOF'
-from pathlib import Path
-import sys
-sys.path.insert(0, str(Path.cwd()))
-from gitweave.config import ConfigManager
+Run this from the workspace root:
 
-config_mgr = ConfigManager()
-config = config_mgr.load_registry()
-repos = list(config.repos.keys())
-sorted_repos = config.topological_sort(repos)
-print(" -> ".join(sorted_repos))
+```bash
+python << 'EOF'
+from gitweave.core.config import ConfigManager
+
+config = ConfigManager().load_registry()
+print(" -> ".join(config.topological_sort()))
 EOF
 ```
 
@@ -657,35 +621,33 @@ EOF
 If everything is broken, start fresh:
 
 ```bash
-# 1. Backup your work
+# 1. Back up your work
 cp -r repos repos.backup
 
 # 2. Remove repos directory
 rm -rf repos
 
-# 3. Re-initialize
-gitweave init
+# 3. Clone everything again
+gitweave setup
 
 # 4. Restore your changes if needed
-# (Copy specific files from repos.backup)
+# (copy specific files from repos.backup)
 ```
 
 ### Update GitWeave
 
 ```bash
-cd gitweave-workspace
-git pull origin main
-uv pip install -e .
+pip install --upgrade git+https://github.com/AymenKhouja/gitweave.git
 ```
 
 ### Get Help
 
+Run these from the workspace root (outside a workspace, `--help` and `--version` are
+git's):
+
 ```bash
-# Command help
 gitweave --help
 gitweave pr create --help
-
-# Version info
 gitweave --version
 ```
 
@@ -698,9 +660,9 @@ gitweave --version
 python --version
 gh --version
 git --version
-uv --version
 
-# GitWeave info
+# GitWeave info (from the workspace root)
+gitweave --version
 gitweave status
 cat .workspace/registry.yaml
 
@@ -712,9 +674,9 @@ git remote -v
 cd ../..
 ```
 
-### Check Logs
+### Capture Output
 
-GitWeave doesn't have persistent logs yet, but you can capture output:
+GitWeave doesn't keep logs, but you can capture output:
 
 ```bash
 gitweave pr create 2>&1 | tee gitweave-debug.log
@@ -723,8 +685,8 @@ gitweave pr create 2>&1 | tee gitweave-debug.log
 ### Common Patterns
 
 **"It works manually but not with gitweave"**
-- Probably a path issue (check absolute vs relative paths)
-- Or authentication issue (check gh auth status)
+- Check you are at the workspace root, not inside a repo (there, `gitweave` is plain git)
+- Or an authentication issue (check `gh auth status`)
 
 **"It works for some repos but not others"**
 - Check repo-specific configuration
@@ -744,7 +706,7 @@ When reporting issues, include:
 3. Operating system
 4. Full error message
 5. Steps to reproduce
-6. Registry.yaml (redacted if needed)
+6. registry.yaml (redacted if needed)
 7. Output of `gitweave status`
 
 ---
@@ -753,8 +715,9 @@ When reporting issues, include:
 
 | Issue | Solution |
 |-------|----------|
-| Command not found | `gitweave` or install with `uv pip install -e .` |
-| Workspace not initialized | Create `.workspace/registry.yaml` |
+| Command not found | `pip install git+https://github.com/AymenKhouja/gitweave.git` |
+| Acts like plain git / no workspace | `cd` to the workspace root, or `gitweave setup` |
+| Registry not found | Create `.workspace/registry.yaml` |
 | Uncommitted changes | `gitweave commit -m "message" -a` |
 | Branches not pushed | `gitweave push -u` |
 | gh not authenticated | `gh auth login` |
@@ -764,6 +727,6 @@ When reporting issues, include:
 | Circular dependency | Remove circular depends_on |
 
 For more help, see:
-- [User Guide](USER_GUIDE.md) - Complete usage guide
-- [Architecture](ARCHITECTURE.md) - Technical details
-- [README](../README.md) - Getting started
+- [User Guide](USER_GUIDE.md): complete usage guide
+- [Architecture](ARCHITECTURE.md): technical details
+- [README](../README.md): getting started
