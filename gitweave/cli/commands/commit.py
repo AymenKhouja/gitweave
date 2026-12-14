@@ -100,7 +100,8 @@ def commit(
         return
 
     ctx.console.print(
-        f"\n[bold]Will commit in {len(repos_with_changes)} repositories:[/bold]"
+        f"\n[bold]Will commit in {len(repos_with_changes)} "
+        f"{'repository' if len(repos_with_changes) == 1 else 'repositories'}:[/bold]"
     )
     for repo in repos_with_changes:
         status = ctx.git_ops.get_status(repo)
@@ -147,6 +148,9 @@ def commit(
                             capture_output=True,
                         )
 
+                    elif not ctx.git_ops.get_status(repo).staged_files:
+                        raise GitError("nothing staged", repo_name=repo)
+
                     # Commit
                     subprocess.run(
                         ["git", "commit", "-m", message],
@@ -158,7 +162,8 @@ def commit(
                     return "Committed"
 
                 except subprocess.CalledProcessError as e:
-                    error_msg = e.stderr.strip() if e.stderr else str(e)
+                    # git prints some refusals ("nothing to commit") on stdout
+                    error_msg = (e.stderr or "").strip() or (e.stdout or "").strip() or str(e)
                     # Check for "nothing to commit" which is not really an error
                     if "nothing to commit" in error_msg.lower():
                         # Signal nothing to commit (handled as skip)
@@ -179,6 +184,8 @@ def commit(
                 tracker.mark_success(result.value or "Committed")
             elif result.is_gitweave_error and "nothing to commit" in (result.error or ""):
                 tracker.mark_skipped("nothing to commit")
+            elif result.is_gitweave_error and "nothing staged" in (result.error or ""):
+                tracker.mark_skipped("nothing staged: git add the files, or use -a")
             else:
                 tracker.mark_failure(result.error or "Unknown error")
 

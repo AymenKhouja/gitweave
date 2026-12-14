@@ -161,7 +161,7 @@ def handle_repo_operation(
         )
     except Exception as e:
         # Unexpected error - log with context
-        logger.warning(
+        logger.debug(
             "Unexpected error in repository '%s': %s",
             repo_name,
             e,
@@ -269,9 +269,10 @@ def display_error(error: GitWeaveError, verbose: bool = False) -> None:
     if verbose and error.__cause__:
         error_text += f"\n\n[dim]Caused by: {error.__cause__}[/dim]"
 
-    console.print()
-    console.print(Panel(error_text, border_style="red", title="GitWeave Error"))
-    console.print()
+    # Errors go to stderr, so `gitweave ... > file` keeps only real output
+    err_console.print()
+    err_console.print(Panel(error_text, border_style="red", title="GitWeave Error"))
+    err_console.print()
 
 
 @contextmanager

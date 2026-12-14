@@ -565,7 +565,7 @@ def _emit(content: str, output: str | None, *, generated: bool) -> None:
         with open(output, "w") as f:
             f.write(content)
     except OSError as e:
-        console.print(f"[red]Error:[/red] Failed to write to {output}: {e}")
+        err_console.print(f"[red]Error:[/red] Failed to write to {output}: {e}")
         sys.exit(1)
     if generated:
         console.print(f"[green]PR description saved to:[/green] {output}")

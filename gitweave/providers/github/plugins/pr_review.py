@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import click
 from rich.progress import Progress, SpinnerColumn, TextColumn
 
-from gitweave.cli.context import pass_context
+from gitweave.cli.context import err_console, pass_context
 from gitweave.cli.helpers import console, gitweave_error_handler
 from gitweave.core.exceptions import (
     CircularDependencyError,
@@ -72,7 +72,7 @@ def review_tui_command(
     try:
         from gitweave.review_tui import run_review_tui
     except ImportError as e:
-        console.print(
+        err_console.print(
             "[red]Error:[/red] Textual package not installed.\n\n"
             "[yellow]Suggestion:[/yellow] Install with: pip install textual"
         )

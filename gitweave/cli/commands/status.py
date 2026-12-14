@@ -5,13 +5,14 @@ This module provides commands for viewing repository status and changes.
 
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING
 
 import click
 from rich.panel import Panel
 from rich.table import Table
 
-from gitweave.cli.context import pass_context
+from gitweave.cli.context import err_console, pass_context
 from gitweave.cli.helpers import (
     gitweave_error_handler,
     get_full_diff,
@@ -234,8 +235,8 @@ def diff(
 
     if invalid_repos and repo:
         # User specified a specific repo that doesn't exist
-        ctx.console.print(f"[red]Error: Repository '{repo}' not found.[/red]")
-        return
+        err_console.print(f"[red]Error:[/red] Repository '{repo}' not found.")
+        sys.exit(1)
 
     if not valid_repos:
         ctx.console.print("[dim]No valid repositories with changes.[/dim]")
@@ -283,6 +284,8 @@ def diff(
 
         for repo_name in valid_repos:
             diff_summary = ctx.git_ops.get_diff_summary(repo_name, staged_only=staged)
+            # git diff leaves out new files; status counts them, so list them too
+            untracked = [] if staged else ctx.git_ops.get_repo(repo_name).untracked_files
 
             if diff_summary.files:
                 for i, file_path in enumerate(diff_summary.files):
@@ -295,7 +298,10 @@ def diff(
                         if i == 0
                         else "",
                     )
-            else:
+            for i, file_path in enumerate(untracked):
+                repo_display = repo_name if i == 0 and not diff_summary.files else ""
+                table.add_row(repo_display, file_path, "[yellow]new, untracked[/yellow]")
+            if not diff_summary.files and not untracked:
                 table.add_row(repo_name, "[dim]No changes[/dim]", "")
 
         ctx.console.print(table)

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import click
 
+from gitweave.cli.context import err_console
 from gitweave.cli.helpers import (
     DEFAULT_REGISTRY_TEMPLATE,
     ConfigurationError,
@@ -82,7 +83,7 @@ def setup(
         repos_dir = workspace_path / "repos"
         repos_dir.mkdir(exist_ok=True)
     except OSError as e:
-        console.print(f"[red]Error:[/red] Failed to create directories: {e}")
+        err_console.print(f"[red]Error:[/red] Failed to create directories: {e}")
         sys.exit(1)
 
     # Handle registry.yaml
@@ -93,14 +94,14 @@ def setup(
             shutil.copy(registry_source, registry_dest)
             console.print(f"[green]Copied registry from:[/green] {registry_source}")
         except OSError as e:
-            console.print(f"[red]Error:[/red] Failed to copy registry: {e}")
+            err_console.print(f"[red]Error:[/red] Failed to copy registry: {e}")
             sys.exit(1)
     elif not registry_dest.exists():
         # Create template registry
         try:
             registry_dest.write_text(DEFAULT_REGISTRY_TEMPLATE)
         except OSError as e:
-            console.print(f"[red]Error:[/red] Failed to create registry: {e}")
+            err_console.print(f"[red]Error:[/red] Failed to create registry: {e}")
             sys.exit(1)
         # The template lists a placeholder repo: stop before cloning it
         console.print(f"[green]Wrote a template registry:[/green] {registry_dest}")
@@ -119,7 +120,7 @@ def setup(
         config_manager = ConfigManager(workspace_path)
         config = config_manager.load_registry()
     except ConfigurationError as e:
-        console.print(f"[red]Error:[/red] Failed to load configuration: {e}")
+        err_console.print(f"[red]Error:[/red] Failed to load configuration: {e}")
         console.print("[dim]Hint: Check .workspace/registry.yaml for errors.[/dim]")
         sys.exit(1)
 

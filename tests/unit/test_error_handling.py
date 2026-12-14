@@ -241,8 +241,10 @@ class TestHandleRepoOperation:
             result = handle_repo_operation("my-repo", failing_op)
 
         assert result.success is False
-        mock_logger.warning.assert_called_once()
-        call_args = mock_logger.warning.call_args
+        # debug, not warning: the result already reports the error, and a
+        # warning's traceback would reach the user on stderr
+        mock_logger.debug.assert_called_once()
+        call_args = mock_logger.debug.call_args
         assert "my-repo" in call_args[0][1]  # repo_name in message
 
     def test_fallback_value_on_gitweave_error(self) -> None:
@@ -534,9 +536,9 @@ class TestErrorHandlingLogging:
         with patch("gitweave.cli.helpers.logger") as mock_logger:
             handle_repo_operation("test-repo", failing_op)
 
-        mock_logger.warning.assert_called_once()
+        mock_logger.debug.assert_called_once()
         # Check that exc_info=True was passed
-        call_kwargs = mock_logger.warning.call_args[1]
+        call_kwargs = mock_logger.debug.call_args[1]
         assert call_kwargs.get("exc_info") is True
 
     def test_unexpected_error_includes_repo_name_in_log(self) -> None:
@@ -548,7 +550,7 @@ class TestErrorHandlingLogging:
         with patch("gitweave.cli.helpers.logger") as mock_logger:
             handle_repo_operation("my-special-repo", failing_op)
 
-        call_args = mock_logger.warning.call_args[0]
+        call_args = mock_logger.debug.call_args[0]
         # Format string and args
         assert "my-special-repo" in str(call_args)
 
@@ -617,6 +619,6 @@ def test_display_error_shows_square_brackets_literally(
     from gitweave.core.exceptions import GitWeaveError
 
     display_error(GitWeaveError("bad [value]", suggestion="pip install 'gitweave[quire]'"))
-    out = " ".join(capsys.readouterr().out.split())
+    out = " ".join(capsys.readouterr().err.split())  # errors go to stderr
     assert "bad [value]" in out
     assert "gitweave[quire]" in out

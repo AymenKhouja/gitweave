@@ -162,8 +162,16 @@ class GitWeaveGroup(click.Group):
             """Run a git command across workspace repositories."""
             ws_ctx: WorkspaceContext = ctx.find_root().obj
 
-            # Resolve repos
-            all_repo_names = ws_ctx.config.repo_names
+            # Resolve repos (a broken registry is a clean error, not a traceback)
+            from gitweave.cli.helpers import display_error
+            from gitweave.core.exceptions import GitWeaveError
+
+            try:
+                all_repo_names = ws_ctx.config.repo_names
+            except GitWeaveError as e:
+                display_error(e)
+                ctx.exit(1)
+                return
             if gw_repos == "all":
                 target_repos = all_repo_names
             else:

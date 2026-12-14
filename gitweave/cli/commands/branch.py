@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import click
 from rich.markup import escape
 
-from gitweave.cli.context import pass_context
+from gitweave.cli.context import err_console, pass_context
 from gitweave.cli.helpers import (
     gitweave_error_handler,
     handle_repo_operation,
@@ -79,7 +79,7 @@ def branch(
     )
     # --branch expands shorthands like @{-1}; the name must come back as given
     if valid_name.returncode != 0 or valid_name.stdout.strip() != branch_name:
-        ctx.console.print(
+        err_console.print(
             f"[red]Error:[/red] '{escape(branch_name)}' is not a valid git branch name."
         )
         sys.exit(1)
