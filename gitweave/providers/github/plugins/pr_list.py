@@ -31,6 +31,7 @@ def list_command(ctx: WorkspaceContext) -> None:
     Shows all open PRs for the current branch in each repository,
     making it easy to track multi-repo work in progress.
 
+    \b
     Examples:
         gitweave pr list
     """

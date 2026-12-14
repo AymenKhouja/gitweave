@@ -38,6 +38,7 @@ def status(ctx: WorkspaceContext, verbose: bool) -> None:
     Displays current branch, uncommitted changes, and ahead/behind status
     for each repository in the workspace.
 
+    \b
     Examples:
         gitweave status
 
@@ -209,6 +210,7 @@ def diff(
 
     Displays a summary or full diff of changes in workspace repositories.
 
+    \b
     Examples:
         gitweave diff                    # Summary of all modified repos
 

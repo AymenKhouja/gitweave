@@ -57,6 +57,7 @@ def commit(
     Commits changes in all repositories with modifications. By default,
     only commits already-staged changes. Use -a to stage all changes first.
 
+    \b
     Examples:
         gitweave commit -m "Add authentication feature"
 

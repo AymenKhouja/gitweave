@@ -75,6 +75,7 @@ def open_command(
     The command opens PRs in dependency order (base libraries first) with
     a small delay between tabs to avoid overwhelming the browser.
 
+    \b
     Examples:
         gitweave pr open
 

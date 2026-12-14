@@ -62,6 +62,7 @@ def review_tui_command(
     Use --related-to to specify a specific PR and find its
     dependencies/dependents.
 
+    \b
     Examples:
         gitweave pr review-tui
 

@@ -44,6 +44,7 @@ def edit_command(
     With --interactive, opens your default editor (from $EDITOR or $VISUAL)
     to edit the PR body with the current content pre-populated.
 
+    \b
     Examples:
         gitweave pr edit ml-models --title "New title"
 

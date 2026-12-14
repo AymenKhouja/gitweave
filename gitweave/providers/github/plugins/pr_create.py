@@ -520,6 +520,7 @@ def create_command(
     \b
     --interactive     Prompt for title/body for each repo individually
 
+    \b
     Examples:
         gitweave pr create
 

@@ -61,6 +61,7 @@ def branch(
     Creates a new branch with the same name in multiple repositories,
     ensuring consistency across your workspace.
 
+    \b
     Examples:
         gitweave branch feature/PROJ-123-new-endpoint
 
@@ -167,6 +168,7 @@ def checkout(ctx: WorkspaceContext, branch_name: str, repos: str) -> None:
     Switches to the specified branch in multiple repositories. If the branch
     exists on remote but not locally, it will create a local tracking branch.
 
+    \b
     Examples:
         gitweave checkout main
 

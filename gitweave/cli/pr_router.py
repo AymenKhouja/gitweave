@@ -166,18 +166,6 @@ def pr_group(ctx: click.Context) -> None:
     the related PRs in the other repos.
 
     \b
-    Commands:
-        create        Create PRs in all modified repositories
-        list          List open PRs across all repositories
-        edit          Edit an existing pull request
-        describe      Prepare diff + commits for an AI tool to describe
-        review-status Show unified review status for all PRs
-        checks        Show CI/CD check status for all PRs
-        merge         Merge PRs in dependency order with validation
-        open          Open related PRs in browser tabs
-        review-tui    (Experimental) Interactive TUI for reviewing PRs
-
-    \b
     Examples:
         gitweave pr create
 

@@ -282,6 +282,7 @@ def merge_command(
     The merge order respects repository dependencies to ensure that
     dependent repositories are merged after their dependencies.
 
+    \b
     Examples:
         gitweave pr merge
 
