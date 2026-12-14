@@ -32,7 +32,7 @@ is still open.
 `gitweave log --oneline -3`, `gitweave tag v1.2.0`. You can `alias git=gitweave`: inside any
 of the workspace's repos, it hands off to the real `git` binary, so `git` stays plain git.
 Outside a workspace it does too, except for the commands git doesn't have (`setup`, `pr`,
-`wiki`, `suggest`), which run GitWeave. At the workspace level (the root, or any folder that
+`wiki`, `suggest`, `info`), which run GitWeave. At the workspace level (the root, or any folder that
 isn't one of the repos), `git` means GitWeave. There, `setup`, `status`, `diff`, `branch`,
 `checkout`, `commit` and `push` are GitWeave's own commands with their own options, so
 `git status --short` fails and `git checkout -- file` is read as a branch name. The hand-off
@@ -95,8 +95,8 @@ Then clone everything into `repos/`:
 gitweave setup
 ```
 
-Since `.workspace/` already exists, `setup` warns that the workspace exists and asks whether
-to continue. Answer yes: it keeps your `registry.yaml` and clones the repos.
+It keeps your `registry.yaml` and clones every repo. With no registry yet, it writes a
+template to fill in and stops; run it again once the registry lists your repos.
 
 ## A typical change
 

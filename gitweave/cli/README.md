@@ -16,7 +16,7 @@ cli/
 ├── pr_router.py      # Router for provider-specific PR commands
 └── commands/         # Individual CLI commands
     ├── __init__.py   # Command exports
-    ├── init.py       # gitweave setup
+    ├── setup.py      # gitweave setup
     ├── status.py     # gitweave status, gitweave diff
     ├── sync.py       # gitweave sync, gitweave push
     ├── branch.py     # gitweave branch, gitweave checkout
@@ -87,7 +87,7 @@ The `--debug` flag (or `GITWEAVE_DEBUG=1` environment variable) enables:
 gitweave setup
 
 # Copy a registry from elsewhere, set up in another folder, skip prompts
-gitweave setup --registry ./registry.yaml --workspace-dir ~/my-ws -y
+gitweave setup --registry ./registry.yaml --workspace-dir ~/my-ws
 ```
 
 Creates `.workspace/` and `repos/`, writes a template `registry.yaml` if there is none,

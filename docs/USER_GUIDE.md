@@ -103,8 +103,8 @@ gitweave setup
 gitweave status
 ```
 
-Since `.workspace/` already exists, `setup` warns that the workspace exists and asks whether
-to continue. Answer yes (or pass `-y`): it keeps your `registry.yaml` and clones the repos.
+It keeps your `registry.yaml` and clones every repo. With no registry yet, it writes a
+template to fill in and stops; run it again once the registry lists your repos.
 
 ## Core Concepts
 
@@ -186,13 +186,15 @@ gitweave setup [--workspace-dir DIR] [--registry FILE] [-y]
 
 **What it does:**
 - Creates `.workspace/` and `repos/` (in the current folder, or `--workspace-dir`)
-- Writes a template `registry.yaml` if there is none (or copies `--registry FILE`)
+- With no registry, writes a template `registry.yaml` and stops, so you can fill it in
+- With `--registry FILE`, copies it into `.workspace/` (asking first if one is there)
 - Clones every repo in the registry into `repos/<name>`, skipping ones already cloned
+- Exits 1 if any clone fails
 
 **Options:**
 - `--workspace-dir DIR` - Workspace folder (default: current folder)
 - `--registry FILE` - Copy this registry.yaml into `.workspace/`
-- `-y, --yes` - Don't ask before continuing in an existing workspace
+- `-y, --yes` - Replace an existing registry with `--registry FILE` without asking
 
 Run it again after adding repos to the registry: it clones only the new ones.
 
@@ -882,7 +884,7 @@ gitweave pr create
 
 2. Clone it (from the workspace root; repos already cloned are skipped):
    ```bash
-   gitweave setup -y
+   gitweave setup
    ```
 
 3. Use it:

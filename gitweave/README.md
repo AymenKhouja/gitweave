@@ -117,11 +117,10 @@ suggestion_rules:
 Then clone every repository into `repos/`:
 
 ```bash
-gitweave setup -y
+gitweave setup
 ```
 
-Without `-y`, `setup` sees the existing `.workspace/` folder and asks before going on.
-Other options: `--workspace-dir` (default: the current folder) and `--registry <file>`
+With no registry yet, `setup` writes a template and stops. Other options: `--workspace-dir` (default: the current folder) and `--registry <file>`
 (copy a registry from elsewhere into `.workspace/`).
 
 ### 2. Check Workspace Status
