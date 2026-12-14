@@ -137,7 +137,7 @@ ops = provider.create_operations(workspace_root)
 
 # Create cross-linked PRs in dependency order
 prs = ops.create_prs_linked(
-    repo_names=["shared-lib", "backend", "frontend"],
+    repo_names=["shared-lib", "api-service", "ml-models"],
     title="Add new feature",
     body="Implements feature X across all repos",
     pr_template=config.pr_template,
