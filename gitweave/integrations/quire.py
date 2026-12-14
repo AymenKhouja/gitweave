@@ -409,7 +409,7 @@ def build_wiki(
     if any(line.startswith("no git repositories") for line in lines):
         raise QuireError(
             f"quire found no git repositories in {repos_path}.",
-            suggestion="Run `gitweave init` to clone the workspace's repositories.",
+            suggestion="Run `gitweave setup` to clone the workspace's repositories.",
         )
 
 

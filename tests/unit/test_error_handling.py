@@ -132,7 +132,7 @@ class TestHandleRepoOperation:
         def failing_op() -> str:
             raise WorkspaceError(
                 "Workspace not initialized",
-                suggestion="Run gitweave init",
+                suggestion="Run gitweave setup",
             )
 
         result = handle_repo_operation("test-repo", failing_op)
@@ -140,7 +140,7 @@ class TestHandleRepoOperation:
         assert result.success is False
         assert result.is_gitweave_error is True
         assert "Workspace not initialized" in (result.error or "")
-        assert "gitweave init" in (result.suggestion or "")
+        assert "gitweave setup" in (result.suggestion or "")
 
     def test_github_error_handling(self) -> None:
         """Test handling GitHubError exceptions."""

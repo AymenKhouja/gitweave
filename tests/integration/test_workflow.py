@@ -81,6 +81,23 @@ class TestBranchWorkflow:
             assert "feature/multi-repo" in [h.name for h in repo.heads]
             assert repo.active_branch.name == "feature/multi-repo"
 
+    def test_branch_without_repos_creates_it_in_every_repo(
+        self,
+        simple_workspace: WorkspaceFixture,
+        integration_cli_runner: CliRunner,
+    ) -> None:
+        """A clean workspace still gets the branch everywhere: the default is all."""
+        os.chdir(simple_workspace.path)
+        result = integration_cli_runner.invoke(
+            cli, ["branch", "feature/default-all", "-y"], catch_exceptions=False
+        )
+        assert result.exit_code == 0, result.output
+        from git import Repo
+
+        for repo_name in ["repo-a", "repo-b"]:
+            repo = Repo(simple_workspace.path / "repos" / repo_name)
+            assert repo.active_branch.name == "feature/default-all"
+
     def test_create_branch_from_specific_branch(
         self,
         workspace_with_feature_branch: WorkspaceFixture,

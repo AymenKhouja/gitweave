@@ -9,7 +9,7 @@ Example:
     >>>
     >>> raise WorkspaceError(
     ...     "Workspace not initialized",
-    ...     suggestion="Run `gitweave init` to create workspace structure"
+    ...     suggestion="Run `gitweave setup` to create workspace structure"
     ... )
 
 The exception hierarchy is:
@@ -112,7 +112,7 @@ class WorkspaceError(GitWeaveError):
     Example:
         >>> raise WorkspaceError(
         ...     "Workspace not initialized",
-        ...     suggestion="Run `gitweave init` to create workspace structure"
+        ...     suggestion="Run `gitweave setup` to create workspace structure"
         ... )
     """
 
@@ -140,7 +140,7 @@ class WorkspaceNotFoundError(WorkspaceError):
         """
         self.search_start = search_start
         default_suggestion = (
-            "Run `gitweave init` to create a new workspace, "
+            "Run `gitweave setup` to create a new workspace, "
             "or navigate to an existing workspace directory."
         )
         super().__init__(
@@ -221,7 +221,7 @@ class RegistryNotFoundError(ConfigError):
         self.path = path
         default_suggestion = (
             "Ensure you are in a gitweave workspace directory with a .workspace folder. "
-            "Run `gitweave init` to create a new workspace."
+            "Run `gitweave setup` to create a new workspace."
         )
         super().__init__(
             f"Registry not found: {path}",
@@ -332,7 +332,7 @@ class RepositoryNotFoundError(GitError):
             suggestion: Optional custom suggestion.
         """
         self.path = path
-        default_suggestion = "Clone the repository with `gitweave init` or check that the path exists."
+        default_suggestion = "Clone the repository with `gitweave setup` or check that the path exists."
         super().__init__(
             f"Repository not found: {path}",
             suggestion=suggestion or default_suggestion,
@@ -831,7 +831,7 @@ class DependencyError(GitWeaveError):
         ...     "ml-models",
         ...     "shared-lib",
         ...     "Dependency not found in workspace",
-        ...     suggestion="Add shared-lib to registry.yaml and run `gitweave init`"
+        ...     suggestion="Add shared-lib to registry.yaml and run `gitweave setup`"
         ... )
     """
 
@@ -855,7 +855,7 @@ class DependencyError(GitWeaveError):
 
         default_suggestion = (
             f"Ensure '{dependency}' is defined in .workspace/registry.yaml "
-            "and has been cloned with `gitweave init`."
+            "and has been cloned with `gitweave setup`."
         )
         super().__init__(
             f"[{repo_name}] Dependency error with '{dependency}': {message}",
@@ -880,7 +880,7 @@ class MissingDependencyError(DependencyError):
             suggestion: Optional custom suggestion.
         """
         default_suggestion = (
-            f"Add '{dependency}' to .workspace/registry.yaml and run `gitweave init` to clone it."
+            f"Add '{dependency}' to .workspace/registry.yaml and run `gitweave setup` to clone it."
         )
         super().__init__(
             repo_name,

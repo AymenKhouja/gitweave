@@ -286,7 +286,7 @@ def handle_gitweave_errors(verbose: bool = False) -> Iterator[None]:
 
     Example:
         >>> with handle_gitweave_errors():
-        ...     raise WorkspaceError("Not initialized", suggestion="Run gitweave init")
+        ...     raise WorkspaceError("Not initialized", suggestion="Run gitweave setup")
     """
     try:
         yield

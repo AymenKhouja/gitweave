@@ -262,7 +262,7 @@ class GitOperations:
             raise GitError(
                 f"Not a git repository: {repo_path}",
                 suggestion=(
-                    "Initialize git in this directory with `git init` or clone it with `gitweave init`."
+                    "Initialize git in this directory with `git init` or clone it with `gitweave setup`."
                 ),
                 repo_name=repo_name,
             ) from e

@@ -55,7 +55,7 @@ def status(ctx: WorkspaceContext, verbose: bool) -> None:
     repos_dir = ctx.config_manager.get_repos_path()
     if not repos_dir.exists():
         ctx.console.print("[yellow]Repos directory does not exist.[/yellow]")
-        ctx.console.print("[dim]Run 'gitweave init' to clone repositories.[/dim]")
+        ctx.console.print("[dim]Run 'gitweave setup' to clone repositories.[/dim]")
         return
 
     # Build status table
@@ -132,7 +132,7 @@ def status(ctx: WorkspaceContext, verbose: bool) -> None:
         ctx.console.print(
             f"[yellow]Missing repositories:[/yellow] {', '.join(missing_repos)}"
         )
-        ctx.console.print("[dim]Run 'gitweave init' to clone missing repositories.[/dim]")
+        ctx.console.print("[dim]Run 'gitweave setup' to clone missing repositories.[/dim]")
 
     # Verbose: show modified files
     if verbose and modified_repos:

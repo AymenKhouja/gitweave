@@ -33,8 +33,10 @@ if TYPE_CHECKING:
 @click.argument("branch_name")
 @click.option(
     "--repos",
-    default="auto",
-    help="Repositories to create branch in (auto, all, or comma-separated list).",
+    default="all",
+    show_default=True,
+    help="Repositories to create the branch in: all, auto (only repos with "
+    "uncommitted changes), or a comma-separated list.",
 )
 @click.option(
     "--from-branch",
