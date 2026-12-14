@@ -1,0 +1,193 @@
+[build-system]
+requires = ["hatchling>=1.21.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gitweave"
+version = "0.1.0"
+description = "GitWeave - Multi-repository workflow orchestration tool"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+authors = [
+    { name = "GitWeave Contributors", email = "contact@gitweave.dev" },
+]
+keywords = ["cli", "git", "multi-repo", "workflow", "orchestration"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Build Tools",
+    "Topic :: Software Development :: Version Control :: Git",
+    "Typing :: Typed",
+]
+
+dependencies = [
+    "click>=8.0,<9.0",
+    "pyyaml>=6.0,<7.0",
+    "gitpython>=3.1,<4.0",
+    "rich>=13.0,<14.0",
+    "textual>=0.40.0,<1.0",
+    "matplotlib>=3.10.8",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0,<9.0",
+    "pytest-cov>=4.0,<6.0",
+    "pytest-mock>=3.10,<4.0",
+    "mypy>=1.0,<2.0",
+    "ruff>=0.1.0",
+    "black>=23.0,<25.0",
+    "pre-commit>=3.0,<4.0",
+    "types-PyYAML>=6.0,<7.0",
+    "hypothesis>=6.0,<7.0",
+    "quire @ git+https://github.com/Heni-Loukil/quire@1af1cf1106a089d6d5f2c167b30d078328757e51",
+]
+# Wiki-backed commands, built on quire by Heni Loukil (github.com/Heni-Loukil/quire)
+quire = [
+    "quire @ git+https://github.com/Heni-Loukil/quire@1af1cf1106a089d6d5f2c167b30d078328757e51",
+]
+
+[tool.hatch.metadata]
+# quire is installed from GitHub (not on PyPI)
+allow-direct-references = true
+
+[project.scripts]
+gitweave = "gitweave.cli:main"
+gw = "gitweave.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/AymenKhouja/gitweave"
+Documentation = "https://github.com/AymenKhouja/gitweave#readme"
+Repository = "https://github.com/AymenKhouja/gitweave.git"
+Issues = "https://github.com/AymenKhouja/gitweave/issues"
+
+# ============================================================================
+# Tool Configurations
+# ============================================================================
+
+[tool.hatch.build.targets.wheel]
+packages = ["gitweave"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["gitweave", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # Pyflakes
+    "I",      # isort
+    "B",      # flake8-bugbear
+    "C4",     # flake8-comprehensions
+    "UP",     # pyupgrade
+    "ARG",    # flake8-unused-arguments
+    "SIM",    # flake8-simplify
+    "TCH",    # flake8-type-checking
+    "PTH",    # flake8-use-pathlib
+    "ERA",    # eradicate (commented-out code)
+    "PL",     # Pylint
+    "RUF",    # Ruff-specific rules
+    "ANN",    # flake8-annotations
+    "D",      # pydocstyle
+]
+ignore = [
+    "D100",   # Missing docstring in public module
+    "D104",   # Missing docstring in public package
+    "D107",   # Missing docstring in __init__
+    "PLR0913", # Too many arguments
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = [
+    "ANN",     # Type annotations not required in tests
+    "D",       # Docstrings not required in tests
+    "PLR2004", # Magic values in tests are fine
+    "PLC0415", # Imports inside functions OK in tests
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+show_error_codes = true
+show_column_numbers = true
+pretty = true
+
+# Per-module overrides
+[[tool.mypy.overrides]]
+# quire ships no type information
+module = ["quire", "quire.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py"]
+python_functions = ["test_*"]
+python_classes = ["Test*"]
+addopts = [
+    "-ra",
+    "-q",
+    "--strict-markers",
+    "--strict-config",
+]
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "integration: marks tests as integration tests",
+    "unit: marks tests as unit tests",
+]
+filterwarnings = [
+    "error",
+    "ignore::DeprecationWarning",
+]
+
+[tool.coverage.run]
+source = ["gitweave"]
+branch = true
+parallel = true
+omit = [
+    "tests/*",
+    "*/__init__.py",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "@abstractmethod",
+]
+# Current coverage is ~59%: this stops it dropping. Raise it as tests are added.
+fail_under = 55
+show_missing = true
+skip_covered = false
+
+[tool.coverage.html]
+directory = "htmlcov"

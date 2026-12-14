@@ -1,0 +1,189 @@
+# Example Summaries File for GitWeave PR Creation
+#
+# This file demonstrates how to provide different PR titles and descriptions
+# for each repository when creating multi-repo PRs.
+#
+# Usage: gitweave pr create --summaries-file examples/summaries.yaml
+
+version: 1.0
+
+# Default title and body used for repos not explicitly listed below
+default:
+  title: "feat: add text classification feature"
+  body: |
+    Adds text classification capabilities across the platform.
+
+    This is a multi-repo change. See related PRs for complete picture.
+
+# Per-repository customization
+repos:
+  # Core library changes
+  AI-modifier:
+    title: "feat: add input text validation utilities"
+    body: |
+      ## Summary
+      Adds validation functions for input texts to support the new
+      text classification feature being deployed across the platform.
+
+      ## Changes
+      - Add `validate_input_text()` function
+      - Add `is_supported_language()` helper
+      - Add sequence length validation
+      - Add error messages
+
+      ## Technical Details
+      - Uses set-based lookup for O(1) language validation
+      - Supports English and multilingual input
+      - Thread-safe implementation
+
+      ## Testing
+      - [x] Unit tests added (98% coverage)
+      - [x] Edge cases covered (empty, malformed, special chars)
+      - [x] Performance tests (validates 10k sequences/sec)
+
+      ## Breaking Changes
+      None
+
+  # API layer changes
+  api-service:
+    title: "feat: add text classification API endpoint"
+    body: |
+      ## Summary
+      Adds new `/api/v1/classifier/predict` endpoint that integrates with the
+      ml-models text classification service and uses validation from
+      shared-lib.
+
+      ## Changes
+      - Add POST /api/v1/classifier/predict route
+      - Add ClassifyRequest and ClassifyResponse models
+      - Integrate with shared-lib validation
+      - Add error handling for invalid sequences
+      - Add rate limiting (100 req/min per user)
+
+      ## Technical Details
+      **Request:**
+      ```json
+      {
+        "sequence": "ACDEFGHIKLMNPQRSTVWY",
+        "model": "distilbert",  // optional
+        "include_confidence": true  // optional
+      }
+      ```
+
+      **Response:**
+      ```json
+      {
+        "structure": "...",  // PDB format
+        "confidence": 0.92,
+        "processing_time_ms": 2450
+      }
+      ```
+
+      ## Dependencies
+      - Requires shared-lib validation library
+      - Requires ml-models deployment with text classification service
+      - Redis for rate limiting
+
+      ## Testing
+      - [x] API integration tests
+      - [x] Manual testing with curl
+      - [x] Load testing (sustained 100 req/min)
+      - [x] Error handling tests
+
+      ## Breaking Changes
+      None - new endpoint, no changes to existing API
+
+  # Model deployment changes
+  dashboard:
+    title: "feat: deploy text classification model with DistilBERT"
+    body: |
+      ## Summary
+      Deploys the text classification model as a Ray Serve endpoint using
+      DistilBERT architecture. Configured for GPU-accelerated
+      inference with auto-scaling.
+
+      ## Changes
+      - Add TextClassifier Ray Serve deployment
+      - Configure model loading from GCS bucket
+      - Set up GPU resource allocation
+      - Add model warmup on startup
+      - Configure autoscaling (0-5 replicas)
+
+      ## Technical Details
+      **Model:**
+      - DistilBERT (fine-tuned)
+      - Weights: 2.3 GB (loaded from GCS)
+      - Input: Input text (max 1024 tokens)
+      - Output: 3D structure (PDB format) + confidence scores
+
+      **Resources:**
+      - GPU: 1x NVIDIA T4 (16GB VRAM) per replica
+      - CPU: 4 cores per replica
+      - Memory: 16 GB per replica
+      - Storage: 5 GB (model weights + cache)
+
+      **Performance:**
+      - Cold start: ~30 seconds (model loading)
+      - Warm inference: 2-5 seconds per sequence
+      - Throughput: ~20 sequences/min per replica
+      - Autoscaling: Scale to 0 after 10 min idle
+
+      ## Deployment Configuration
+      ```yaml
+      replicas:
+        min: 0
+        max: 5
+        target_ongoing_requests: 1
+
+      resources:
+        num_gpus: 1
+        num_cpus: 4
+        memory: 16000000000  # 16 GB
+      ```
+
+      ## Testing
+      - [x] Local testing with Docker Compose
+      - [x] Load testing with locust (100 req/min sustained)
+      - [x] GPU memory profiling (peak: 12.5 GB)
+      - [x] Autoscaling behavior verified
+      - [x] Cold start timing (28-32 sec)
+
+      ## Breaking Changes
+      None - new deployment, no changes to existing models
+
+      ## Migration Steps
+      1. Ensure GPU node pool has T4 GPUs with 16GB VRAM
+      2. Verify GCS bucket access for model weights
+      3. Deploy with: `kubectl apply -f deploy/text-classification.yaml`
+      4. Verify health: `kubectl get pods -l app=text-classification`
+      5. Test endpoint: `curl -X POST http://.../infer -d @test_request.json`
+
+      ## Monitoring
+      - Grafana dashboard: "Text Classification Service"
+      - Key metrics: inference_latency_p99, gpu_utilization, replica_count
+      - Alerts: High error rate (>5%), High latency (>10s), GPU OOM
+
+      ## Rollback Plan
+      If issues occur:
+      1. Scale to 0: `kubectl scale deployment text-classification --replicas=0`
+      2. Roll back: `kubectl rollout undo deployment/text-classification`
+      3. Verify: Check previous version is running
+
+# Alternative format: minimal (title only, use default body)
+# repos:
+#   ml-models:
+#     title: "feat: deploy text classification model"
+#   api-service:
+#     title: "feat: add text classification API"
+#   shared-lib:
+#     title: "feat: add input validation"
+
+# Alternative format: body only (use common title via --title flag)
+# Then use: gitweave pr create --title "feat: add text classification" --summaries-file summaries.yaml
+# repos:
+#   ml-models:
+#     body: "Deploys text classification model using DistilBERT."
+#   api-service:
+#     body: "Adds /classifier/predict API endpoint."
+#   shared-lib:
+#     body: "Adds validation utilities for input texts."

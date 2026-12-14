@@ -1,0 +1,18 @@
+{
+  "nodes": [
+    {"id": "api", "type": "Project", "label": "api"},
+    {"id": "web", "type": "Project", "label": "web"},
+    {"id": "upload-handling", "type": "Concept", "label": "Upload handling", "repo": "api"},
+    {"id": "session-store", "type": "Concept", "label": "Session store", "repo": "api"},
+    {"id": "image-upload", "type": "Concept", "label": "Image upload form", "repo": "web"},
+    {"id": "ada-lovelace", "type": "Person", "label": "Ada Lovelace"}
+  ],
+  "edges": [
+    {"source": "upload-handling", "target": "api", "kind": "PART_OF"},
+    {"source": "session-store", "target": "api", "kind": "PART_OF"},
+    {"source": "image-upload", "target": "web", "kind": "PART_OF"},
+    {"source": "ada-lovelace", "target": "upload-handling", "kind": "AUTHORED"},
+    {"source": "upload-handling", "target": "session-store", "kind": "IMPORTS", "weight": 1},
+    {"source": "upload-handling", "target": "image-upload", "kind": "SIMILAR", "weight": 7}
+  ]
+}

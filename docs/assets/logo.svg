@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220" viewBox="0 0 220 220">
+  <title>GitWeave</title>
+  <path d="M20 60 C 80 60, 140 160, 200 160" stroke="#22d3ee" stroke-width="18" fill="none" stroke-linecap="round"/>
+  <path d="M20 160 C 80 160, 140 60, 200 60" stroke="#a78bfa" stroke-width="18" fill="none" stroke-linecap="round"/>
+  <path d="M20 110 L 200 110" stroke="#4ade80" stroke-width="18" fill="none" stroke-linecap="round"/>
+</svg>
