@@ -198,7 +198,7 @@ def no_gh_calls(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 
 @pytest.mark.parametrize(
     ("installed", "authed", "message"),
-    [(False, True, "not installed"), (True, False, "not authenticated")],
+    [(False, True, "not installed"), (True, False, "not signed in")],
 )
 def test_gh_problems_are_reported_before_comparing_branches(
     ws: tuple[MagicMock, dict[str, str]], installed: bool, authed: bool, message: str

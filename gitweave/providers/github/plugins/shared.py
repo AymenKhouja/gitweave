@@ -20,6 +20,8 @@ from rich.tree import Tree
 from gitweave.cli.helpers import console
 from gitweave.core.exceptions import (
     CircularDependencyError,
+    GitHubError,
+    GitWeaveError,
     ValidationError,
 )
 
@@ -196,6 +198,15 @@ def parse_pr_reference(pr_ref: str) -> tuple[str, int]:
 # =============================================================================
 
 
+def _raise_if_unread(failures: list[str]) -> None:
+    """Fail when a repo's PRs could not be read: missing PRs are not "no PRs"."""
+    if failures:
+        raise GitHubError(
+            "Could not read the PRs of every repo:\n  " + "\n  ".join(failures),
+            suggestion="Check that gh works: `gh auth status`.",
+        )
+
+
 def find_current_branch_prs(
     ctx: WorkspaceContext,
     repo_filter: list[str] | None = None,
@@ -210,6 +221,7 @@ def find_current_branch_prs(
         Dictionary mapping repo_name to PRInfo for repos with PRs.
     """
     prs: dict[str, PRInfo] = {}
+    failures: list[str] = []
 
     # Determine target repos
     if repo_filter:
@@ -240,12 +252,12 @@ def find_current_branch_prs(
                 if pr_info:
                     prs[repo_name] = pr_info
 
-            except Exception:
-                # Skip repos that fail silently
-                pass
+            except Exception as e:
+                failures.append(f"{repo_name}: {e.message if isinstance(e, GitWeaveError) else e}")
 
             progress.advance(task)
 
+    _raise_if_unread(failures)
     return prs
 
 
@@ -262,6 +274,7 @@ def get_all_pr_review_statuses(
         Dictionary mapping repo_name -> PRReviewStatus for repos with PRs.
     """
     statuses: dict[str, PRReviewStatus] = {}
+    failures: list[str] = []
 
     # Determine which repos to check
     if repos:
@@ -284,12 +297,12 @@ def get_all_pr_review_statuses(
                 status = ctx.github_ops.get_current_branch_pr_status(repo_name)
                 if status:
                     statuses[repo_name] = status
-            except Exception:
-                # Skip repos that fail silently - they'll just not appear in results
-                pass
+            except Exception as e:
+                failures.append(f"{repo_name}: {e.message if isinstance(e, GitWeaveError) else e}")
 
             progress.advance(task)
 
+    _raise_if_unread(failures)
     return statuses
 
 

@@ -561,8 +561,8 @@ def create_command(
         sys.exit(1)
 
     if not ctx.github_ops.check_gh_auth():
-        console.print("[red]Error:[/red] GitHub CLI is not authenticated.")
-        console.print("Run: [cyan]gh auth login[/cyan]")
+        console.print("[red]Error:[/red] gh is not signed in, or `gh auth status` failed.")
+        console.print("Run: [cyan]gh auth status[/cyan] to see why, or [cyan]gh auth login[/cyan]")
         sys.exit(1)
 
     # 2. Get repos whose branch has work that isn't on the base branch yet

@@ -16,6 +16,7 @@ Example:
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -61,6 +62,16 @@ GitHubOperationError = GitHubError
 
 # Backwards compatibility alias for the consolidated exception
 RepoNotFoundError = RepositoryNotFoundError
+
+
+def _gh_failed(repo_name: str, action: str, error: subprocess.CalledProcessError) -> GitHubError:
+    """The error for a gh command that failed, with gh's own message."""
+    detail = (error.stderr or error.stdout or "").strip() or f"exit code {error.returncode}"
+    return GitHubError(
+        f"gh could not {action}: {detail}",
+        suggestion="Check that gh works in this repo: `gh auth status`.",
+        repo_name=repo_name,
+    )
 
 
 class GitHubOperations:
@@ -141,15 +152,9 @@ class GitHubOperations:
         Returns:
             True if gh CLI is installed, False otherwise.
         """
-        try:
-            result = subprocess.run(
-                ["gh", "--version"],
-                capture_output=True,
-                check=False,
-            )
-            return result.returncode == 0
-        except FileNotFoundError:
-            return False
+        # On PATH is installed: a gh that is there but failing is reported by
+        # the auth check and the command itself, with gh's own message
+        return shutil.which("gh") is not None
 
     # Alias for backward compatibility
     def check_gh_installed(self) -> bool:
@@ -324,8 +329,13 @@ class GitHubOperations:
                     state=pr_data.get("state", "open"),
                 )
             return None
-        except (subprocess.CalledProcessError, json.JSONDecodeError, KeyError):
-            return None
+        except subprocess.CalledProcessError as e:
+            # A failing gh (signed out, no network) is not "no PR": say so
+            raise _gh_failed(repo_name, "list its PRs", e) from e
+        except (json.JSONDecodeError, KeyError) as e:
+            raise GitHubError(
+                f"gh returned PR data gitweave could not read: {e}", repo_name=repo_name
+            ) from e
 
     def get_merged_pr_heads(self, repo_name: RepoName, branch: str) -> list[str]:
         """Head commit SHAs of merged PRs opened from ``branch``.
@@ -838,8 +848,12 @@ class GitHubOperations:
                 check=True,
             )
             pr_data = json.loads(result.stdout)
-        except (subprocess.CalledProcessError, json.JSONDecodeError):
-            return None
+        except subprocess.CalledProcessError as e:
+            raise _gh_failed(repo_name, f"read PR #{pr_number}", e) from e
+        except json.JSONDecodeError as e:
+            raise GitHubError(
+                f"gh returned PR data gitweave could not read: {e}", repo_name=repo_name
+            ) from e
 
         # Build PRInfo
         pr_info = PRInfo(
