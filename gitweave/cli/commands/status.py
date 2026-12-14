@@ -324,9 +324,10 @@ def diff(
 
         ctx.console.print()
         ctx.console.print(
-            f"[bold]Total:[/bold] {total_files} files, "
-            f"[green]+{total_insertions}[/green] insertions, "
-            f"[red]-{total_deletions}[/red] deletions"
+            f"[bold]Total:[/bold] {total_files} {'file' if total_files == 1 else 'files'}, "
+            f"[green]+{total_insertions}[/green] "
+            f"{'insertion' if total_insertions == 1 else 'insertions'}, "
+            f"[red]-{total_deletions}[/red] {'deletion' if total_deletions == 1 else 'deletions'}"
         )
 
 

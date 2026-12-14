@@ -315,6 +315,8 @@ class RepoProgressTracker:
         if self._progress and self._current_task is not None:
             self._progress.update(
                 self._current_task,
+                total=1,
+                completed=1,
                 description=f"[green]{message}[/green] {self._current_repo}",
             )
 
@@ -326,6 +328,8 @@ class RepoProgressTracker:
             truncated_error = f"{error[:max_len]}..." if len(error) > max_len else error
             self._progress.update(
                 self._current_task,
+                total=1,
+                completed=1,
                 description=f"[red]Failed[/red] {self._current_repo}: {escape(truncated_error)}",
             )
 
@@ -334,6 +338,8 @@ class RepoProgressTracker:
         if self._progress and self._current_task is not None:
             self._progress.update(
                 self._current_task,
+                total=1,
+                completed=1,
                 description=(
                     f"[yellow]Skipped[/yellow] {self._current_repo} [dim]({escape(reason)})[/dim]"
                 ),

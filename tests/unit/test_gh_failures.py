@@ -63,6 +63,7 @@ def test_pr_list_does_not_say_no_prs_when_gh_fails(ws: Path) -> None:
     assert result.exit_code == 1
     assert "No open PRs found" not in result.output
     assert "Bad credentials" in result.output
+    assert "lib: [lib]" not in result.output  # the repo is named once per line
 
 
 @pytest.mark.parametrize("args", [["pr", "merge", "-y"], ["pr", "review-status"]])

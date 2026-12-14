@@ -58,6 +58,22 @@ def test_diff_lists_untracked_files(ws: Path) -> None:
     assert "No changes" not in result.output
 
 
+def test_diff_total_uses_singular_for_one(ws: Path) -> None:
+    (ws / "repos" / "lib" / "a.py").write_text("x = 2\n")
+    result = _run("diff")
+    assert result.exit_code == 0, result.output
+    assert "1 file," in result.output
+    assert "+1 insertion," in result.output
+    assert "-1 deletion" in result.output
+    assert "deletions" not in result.output
+
+
+def test_commit_exits_0_when_something_was_committed(ws: Path) -> None:
+    (ws / "repos" / "lib" / "a.py").write_text("x = 2\n")
+    result = _run("commit", "-a", "-m", "change", "-y")
+    assert result.exit_code == 0, result.output
+
+
 def test_suggest_rejects_a_confidence_outside_0_to_1(ws: Path) -> None:
     result = _run("suggest", "x", "--min-confidence=5")
     assert result.exit_code == 2
@@ -66,7 +82,7 @@ def test_suggest_rejects_a_confidence_outside_0_to_1(ws: Path) -> None:
 def test_commit_with_nothing_staged_says_so(ws: Path) -> None:
     (ws / "repos" / "lib" / "a.py").write_text("x = 2\n")
     result = _run("commit", "-m", "only unstaged", "-y")
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 1, result.output  # like git: nothing committed is a failure
     assert "nothing staged" in result.output
     assert "returned non-zero exit status" not in result.output
 

@@ -79,7 +79,8 @@ def list_command(ctx: WorkspaceContext) -> None:
                     )
 
             except Exception as e:
-                errors.append((repo, e.message if isinstance(e, GitWeaveError) else str(e)))
+                message = e.message if isinstance(e, GitWeaveError) else str(e)
+                errors.append((repo, message.removeprefix(f"[{repo}] ")))
                 progress.update(
                     task,
                     description=f"[red]FAIL[/red] {repo}: {e}",

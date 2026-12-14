@@ -198,7 +198,9 @@ def commit(
         failure_msg="Failed to commit in",
         skipped_msg="Skipped",
     )
-    if tracker.results.failure_count:
+    results = tracker.results
+    # Like git: nothing committed anywhere is a failure, not a quiet success.
+    if results.failure_count or not results.success_count:
         sys.exit(1)
 
 
