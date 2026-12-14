@@ -1,6 +1,8 @@
-"""Init command for gitweave CLI.
+"""Setup command for gitweave CLI.
 
-This module provides the init command for initializing new workspaces.
+This module provides ``gitweave setup``, which creates a workspace and clones
+its repositories. It is not called ``init`` because ``git init`` must stay
+plain git for ``alias git=gitweave``; ``setup`` works anywhere.
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ from pathlib import Path
 
 import click
 
+from gitweave.cli.context import err_console
 from gitweave.cli.helpers import (
     DEFAULT_REGISTRY_TEMPLATE,
     ConfigurationError,
@@ -22,7 +25,7 @@ from gitweave.core.config import ConfigManager
 from gitweave.git.operations import GitOperations
 
 
-@click.command()
+@click.command(name="setup")
 @click.option(
     "--workspace-dir",
     type=click.Path(),
@@ -39,22 +42,23 @@ from gitweave.git.operations import GitOperations
     help="Skip confirmation prompts.",
 )
 @click.pass_context
-def init(
+def setup(
     ctx: click.Context,
     workspace_dir: str | None,
     registry: str | None,
     yes: bool,
 ) -> None:
-    """Initialize a new workspace by cloning repositories.
+    """Set up a workspace: create it and clone its repositories.
 
-    Creates workspace structure and clones all repositories defined in registry.yaml.
+    Clones every repository listed in .workspace/registry.yaml into repos/.
+    With no registry yet, writes a template to fill in, then stops. Running
+    it again clones only what is missing.
 
+    \b
     Examples:
-        gitweave init
-
-        gitweave init --workspace-dir=~/my-workspace
-
-        gitweave init --registry=./custom-registry.yaml
+        gitweave setup
+        gitweave setup --workspace-dir=~/my-workspace
+        gitweave setup --registry=./registry.yaml
     """
     # Determine workspace directory
     if workspace_dir:
@@ -62,17 +66,15 @@ def init(
     else:
         workspace_path = Path.cwd()
 
-    console.print(f"\n[bold]Initializing workspace in:[/bold] {workspace_path}\n")
+    console.print(f"\n[bold]Setting up workspace in:[/bold] {workspace_path}\n")
 
-    # Check if workspace already exists
     workspace_config_dir = workspace_path / ".workspace"
-    if workspace_config_dir.exists():
-        console.print("[yellow]Warning:[/yellow] Workspace already exists at this location.")
-        if not yes:
-            if not click.confirm("Continue anyway? This may overwrite configuration."):
-                console.print("[yellow]Aborted.[/yellow]")
-                return
-        console.print()
+    registry_dest = workspace_config_dir / "registry.yaml"
+    # Only --registry can overwrite anything: ask before replacing a registry
+    if registry and registry_dest.exists() and not yes:
+        if not click.confirm(f"Replace the existing {registry_dest} with {registry}?"):
+            console.print("[yellow]Aborted.[/yellow]")
+            sys.exit(1)
 
     # Create directory structure
     try:
@@ -81,17 +83,10 @@ def init(
         repos_dir = workspace_path / "repos"
         repos_dir.mkdir(exist_ok=True)
     except OSError as e:
-        console.print(f"[red]Error:[/red] Failed to create directories: {e}")
+        err_console.print(f"[red]Error:[/red] Failed to create directories: {e}")
         sys.exit(1)
 
-    console.print("[green]Created directory structure:[/green]")
-    console.print("  .workspace/")
-    console.print("  repos/")
-    console.print()
-
     # Handle registry.yaml
-    registry_dest = workspace_config_dir / "registry.yaml"
-
     if registry:
         # Copy provided registry
         registry_source = Path(registry).expanduser().resolve()
@@ -99,19 +94,22 @@ def init(
             shutil.copy(registry_source, registry_dest)
             console.print(f"[green]Copied registry from:[/green] {registry_source}")
         except OSError as e:
-            console.print(f"[red]Error:[/red] Failed to copy registry: {e}")
+            err_console.print(f"[red]Error:[/red] Failed to copy registry: {e}")
             sys.exit(1)
     elif not registry_dest.exists():
         # Create template registry
         try:
             registry_dest.write_text(DEFAULT_REGISTRY_TEMPLATE)
-            console.print("[green]Created template registry.yaml[/green]")
-            console.print(
-                "[dim]Hint: Edit .workspace/registry.yaml to add your repositories.[/dim]"
-            )
         except OSError as e:
-            console.print(f"[red]Error:[/red] Failed to create registry: {e}")
+            err_console.print(f"[red]Error:[/red] Failed to create registry: {e}")
             sys.exit(1)
+        # The template lists a placeholder repo: stop before cloning it
+        console.print(f"[green]Wrote a template registry:[/green] {registry_dest}")
+        console.print(
+            "List your repositories in it, then run [bold]gitweave setup[/bold] again "
+            "to clone them."
+        )
+        return
     else:
         console.print("[dim]Using existing registry.yaml[/dim]")
 
@@ -122,17 +120,22 @@ def init(
         config_manager = ConfigManager(workspace_path)
         config = config_manager.load_registry()
     except ConfigurationError as e:
-        console.print(f"[red]Error:[/red] Failed to load configuration: {e}")
+        err_console.print(f"[red]Error:[/red] Failed to load configuration: {e}")
         console.print("[dim]Hint: Check .workspace/registry.yaml for errors.[/dim]")
         sys.exit(1)
 
     # Clone repositories
     if not config.repos:
         console.print("[yellow]No repositories defined in registry.yaml[/yellow]")
-        console.print("[dim]Add repositories to .workspace/registry.yaml and run 'gitweave init' again.[/dim]")
+        console.print(
+            "[dim]Add repositories to .workspace/registry.yaml and run "
+            "'gitweave setup' again.[/dim]"
+        )
         return
 
-    console.print(f"[bold]Cloning {len(config.repos)} repositories:[/bold]\n")
+    count = len(config.repos)
+    noun = "repository" if count == 1 else "repositories"
+    console.print(f"[bold]Cloning {count} {noun}:[/bold]\n")
 
     git_ops = GitOperations(workspace_path)
     repo_names = list(config.repos.keys())
@@ -192,8 +195,11 @@ def init(
     )
 
     console.print()
-    console.print("[bold green]Workspace initialized successfully![/bold green]")
+    if tracker.results.has_failures:
+        console.print("[bold red]Workspace set up with errors:[/bold red] see the failures above.")
+        sys.exit(1)
+    console.print("[bold green]Workspace ready.[/bold green]")
     console.print("[dim]Use 'gitweave status' to see repository status.[/dim]")
 
 
-__all__ = ["init"]
+__all__ = ["setup"]

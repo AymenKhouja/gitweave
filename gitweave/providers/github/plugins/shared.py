@@ -20,6 +20,8 @@ from rich.tree import Tree
 from gitweave.cli.helpers import console
 from gitweave.core.exceptions import (
     CircularDependencyError,
+    GitHubError,
+    GitWeaveError,
     ValidationError,
 )
 
@@ -88,26 +90,22 @@ def get_repo_summary(
     Returns:
         Tuple of (title, body) for the repository.
     """
-    # Check repo-specific summary first
-    repos_summaries = summaries.get("repos", {})
-    if isinstance(repos_summaries, dict) and repo_name in repos_summaries:
-        repo_summary = repos_summaries[repo_name]
-        if isinstance(repo_summary, dict):
-            title = str(repo_summary.get("title", ""))
-            body = str(repo_summary.get("body", ""))
-            if title:
-                return title, body
+    # Each field falls back on its own: the repo's entry, then the file's
+    # default, then --title/--body. A repo may set only a body, or only a title.
+    def entry(section: object) -> Mapping[str, object]:
+        return section if isinstance(section, dict) else {}
 
-    # Fall back to default in summaries file
-    default_summary = summaries.get("default", {})
-    if isinstance(default_summary, dict):
-        title = str(default_summary.get("title", ""))
-        body = str(default_summary.get("body", ""))
-        if title:
-            return title, body
+    repos_summaries = entry(summaries.get("repos"))
+    layers = (entry(repos_summaries.get(repo_name)), entry(summaries.get("default")))
 
-    # Fall back to provided defaults
-    return default_title or "", default_body or ""
+    def pick(field: str, fallback: str | None) -> str:
+        for layer in layers:
+            value = layer.get(field)
+            if value is not None and str(value).strip():
+                return str(value)
+        return fallback or ""
+
+    return pick("title", default_title), pick("body", default_body)
 
 
 def prompt_interactive_summary(
@@ -196,6 +194,15 @@ def parse_pr_reference(pr_ref: str) -> tuple[str, int]:
 # =============================================================================
 
 
+def _raise_if_unread(failures: list[str]) -> None:
+    """Fail when a repo's PRs could not be read: missing PRs are not "no PRs"."""
+    if failures:
+        raise GitHubError(
+            "Could not read the PRs of every repo:\n  " + "\n  ".join(failures),
+            suggestion="Check that gh works: `gh auth status`.",
+        )
+
+
 def find_current_branch_prs(
     ctx: WorkspaceContext,
     repo_filter: list[str] | None = None,
@@ -210,6 +217,7 @@ def find_current_branch_prs(
         Dictionary mapping repo_name to PRInfo for repos with PRs.
     """
     prs: dict[str, PRInfo] = {}
+    failures: list[str] = []
 
     # Determine target repos
     if repo_filter:
@@ -240,12 +248,12 @@ def find_current_branch_prs(
                 if pr_info:
                     prs[repo_name] = pr_info
 
-            except Exception:
-                # Skip repos that fail silently
-                pass
+            except Exception as e:
+                failures.append(f"{repo_name}: {e.message if isinstance(e, GitWeaveError) else e}")
 
             progress.advance(task)
 
+    _raise_if_unread(failures)
     return prs
 
 
@@ -262,6 +270,7 @@ def get_all_pr_review_statuses(
         Dictionary mapping repo_name -> PRReviewStatus for repos with PRs.
     """
     statuses: dict[str, PRReviewStatus] = {}
+    failures: list[str] = []
 
     # Determine which repos to check
     if repos:
@@ -284,12 +293,12 @@ def get_all_pr_review_statuses(
                 status = ctx.github_ops.get_current_branch_pr_status(repo_name)
                 if status:
                     statuses[repo_name] = status
-            except Exception:
-                # Skip repos that fail silently - they'll just not appear in results
-                pass
+            except Exception as e:
+                failures.append(f"{repo_name}: {e.message if isinstance(e, GitWeaveError) else e}")
 
             progress.advance(task)
 
+    _raise_if_unread(failures)
     return statuses
 
 

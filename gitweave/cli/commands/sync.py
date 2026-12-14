@@ -62,6 +62,7 @@ def sync(
     Pulls latest changes from the remote for all or specified repositories.
     Skips repositories with uncommitted changes unless confirmed.
 
+    \b
     Examples:
         gitweave sync
 
@@ -216,6 +217,7 @@ def push(
     Pushes current branches to the remote repository. Use -u to set
     upstream tracking for new branches.
 
+    \b
     Examples:
         gitweave push
 

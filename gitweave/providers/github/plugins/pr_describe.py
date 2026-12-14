@@ -297,7 +297,7 @@ def _branch_change(
     "--output",
     "-o",
     type=click.Path(),
-    help="Save description to file instead of stdout.",
+    help="Save to this file instead of stdout: the context, or with --local the description.",
 )
 @click.option(
     "--base",
@@ -344,6 +344,7 @@ def describe_command(
     do next is printed on stderr. With --local, a model (quire) writes the
     description itself.
 
+    \b
     Examples:
         gitweave pr describe ml-models
 
@@ -565,7 +566,7 @@ def _emit(content: str, output: str | None, *, generated: bool) -> None:
         with open(output, "w") as f:
             f.write(content)
     except OSError as e:
-        console.print(f"[red]Error:[/red] Failed to write to {output}: {e}")
+        err_console.print(f"[red]Error:[/red] Failed to write to {output}: {e}")
         sys.exit(1)
     if generated:
         console.print(f"[green]PR description saved to:[/green] {output}")
@@ -584,6 +585,6 @@ from gitweave.plugins.helpers import command_to_plugin
 
 plugin = command_to_plugin(
     name="describe",
-    description="Prepare PR-description context for an AI tool",
+    description="Gather the commits and diff a PR description is written from",
     command_factory=lambda: describe_command,
 )

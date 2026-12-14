@@ -5,13 +5,14 @@ This module provides commands for viewing repository status and changes.
 
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING
 
 import click
 from rich.panel import Panel
 from rich.table import Table
 
-from gitweave.cli.context import pass_context
+from gitweave.cli.context import err_console, pass_context
 from gitweave.cli.helpers import (
     gitweave_error_handler,
     get_full_diff,
@@ -37,6 +38,7 @@ def status(ctx: WorkspaceContext, verbose: bool) -> None:
     Displays current branch, uncommitted changes, and ahead/behind status
     for each repository in the workspace.
 
+    \b
     Examples:
         gitweave status
 
@@ -55,7 +57,7 @@ def status(ctx: WorkspaceContext, verbose: bool) -> None:
     repos_dir = ctx.config_manager.get_repos_path()
     if not repos_dir.exists():
         ctx.console.print("[yellow]Repos directory does not exist.[/yellow]")
-        ctx.console.print("[dim]Run 'gitweave init' to clone repositories.[/dim]")
+        ctx.console.print("[dim]Run 'gitweave setup' to clone repositories.[/dim]")
         return
 
     # Build status table
@@ -132,7 +134,7 @@ def status(ctx: WorkspaceContext, verbose: bool) -> None:
         ctx.console.print(
             f"[yellow]Missing repositories:[/yellow] {', '.join(missing_repos)}"
         )
-        ctx.console.print("[dim]Run 'gitweave init' to clone missing repositories.[/dim]")
+        ctx.console.print("[dim]Run 'gitweave setup' to clone missing repositories.[/dim]")
 
     # Verbose: show modified files
     if verbose and modified_repos:
@@ -208,6 +210,7 @@ def diff(
 
     Displays a summary or full diff of changes in workspace repositories.
 
+    \b
     Examples:
         gitweave diff                    # Summary of all modified repos
 
@@ -234,8 +237,8 @@ def diff(
 
     if invalid_repos and repo:
         # User specified a specific repo that doesn't exist
-        ctx.console.print(f"[red]Error: Repository '{repo}' not found.[/red]")
-        return
+        err_console.print(f"[red]Error:[/red] Repository '{repo}' not found.")
+        sys.exit(1)
 
     if not valid_repos:
         ctx.console.print("[dim]No valid repositories with changes.[/dim]")
@@ -283,6 +286,8 @@ def diff(
 
         for repo_name in valid_repos:
             diff_summary = ctx.git_ops.get_diff_summary(repo_name, staged_only=staged)
+            # git diff leaves out new files; status counts them, so list them too
+            untracked = [] if staged else ctx.git_ops.get_repo(repo_name).untracked_files
 
             if diff_summary.files:
                 for i, file_path in enumerate(diff_summary.files):
@@ -295,7 +300,10 @@ def diff(
                         if i == 0
                         else "",
                     )
-            else:
+            for i, file_path in enumerate(untracked):
+                repo_display = repo_name if i == 0 and not diff_summary.files else ""
+                table.add_row(repo_display, file_path, "[yellow]new, untracked[/yellow]")
+            if not diff_summary.files and not untracked:
                 table.add_row(repo_name, "[dim]No changes[/dim]", "")
 
         ctx.console.print(table)
@@ -316,9 +324,10 @@ def diff(
 
         ctx.console.print()
         ctx.console.print(
-            f"[bold]Total:[/bold] {total_files} files, "
-            f"[green]+{total_insertions}[/green] insertions, "
-            f"[red]-{total_deletions}[/red] deletions"
+            f"[bold]Total:[/bold] {total_files} {'file' if total_files == 1 else 'files'}, "
+            f"[green]+{total_insertions}[/green] "
+            f"{'insertion' if total_insertions == 1 else 'insertions'}, "
+            f"[red]-{total_deletions}[/red] {'deletion' if total_deletions == 1 else 'deletions'}"
         )
 
 

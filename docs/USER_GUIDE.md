@@ -15,55 +15,49 @@ Complete guide to using GitWeave for multi-repo development.
 
 ### Installation
 
-1. **Prerequisites:**
+1. **Prerequisites:** Python 3.12 or higher and git. The `pr` commands also need the
+   [GitHub CLI](https://cli.github.com/) (`gh`).
+
+2. **Install:**
    ```bash
-   # Verify Python version
-   python --version  # Should be 3.12 or higher
-
-   # Install uv if not already installed
-   curl -LsSf https://astral.sh/uv/install.sh | sh
-
-   # Install GitHub CLI
-   # macOS: brew install gh
-   # Linux: https://github.com/cli/cli/blob/trunk/docs/install_linux.md
+   pip install git+https://github.com/AymenKhouja/gitweave.git
    ```
+   In a [uv](https://docs.astral.sh/uv/) virtual environment, use `uv pip install` with the
+   same URL. This installs two commands, `gitweave` and its short alias `gw`.
 
-2. **Clone and Install:**
-   ```bash
-   git clone git@github.com:yourorg/gitweave-workspace.git
-   cd gitweave-workspace
-   uv pip install -e .
-   ```
-
-3. **Authenticate:**
+3. **Authenticate** (only needed for the `pr` commands):
    ```bash
    gh auth login
    ```
 
 ### Initial Configuration
 
-Create `.workspace/registry.yaml` with your repository configuration:
+Make an empty folder for the workspace. It becomes the workspace root:
+
+```bash
+mkdir my-ws && cd my-ws
+```
+
+Create `.workspace/registry.yaml` in it with your repository configuration:
 
 ```yaml
-version: 1.0
-
 repos:
   # Core library (no dependencies)
   shared-lib:
-    url: git@github.com:GitWeave/shared-lib.git
+    url: git@github.com:your-org/shared-lib.git
     type: library
     depends_on: []
     test_command: pytest tests/
 
   # Services depending on core
   api-service:
-    url: git@github.com:GitWeave/api-service.git
+    url: git@github.com:your-org/api-service.git
     type: deployment
     depends_on: [shared-lib]
     test_command: pytest tests/
 
   ml-models:
-    url: git@github.com:GitWeave/ml-models.git
+    url: git@github.com:your-org/ml-models.git
     primary: true  # Mark as primary repo
     type: deployment
     depends_on: [shared-lib]
@@ -102,35 +96,45 @@ pr_template: |
 ### First Run
 
 ```bash
-# Initialize workspace (clones all repos)
-gitweave init
+# Clone all repos into repos/
+gitweave setup
 
 # Check status
 gitweave status
 ```
+
+It keeps your `registry.yaml` and clones every repo. With no registry yet, it writes a
+template to fill in and stops; run it again once the registry lists your repos.
 
 ## Core Concepts
 
 ### Workspace Structure
 
 ```
-gitweave-workspace/
+my-ws/                         # The workspace root (any folder name)
 ├── .workspace/
-│   └── registry.yaml          # Configuration
-├── repos/                     # Cloned repositories
-│   ├── shared-lib/
-│   ├── api-service/
-│   └── ml-models/
-├── gitweave                        # Main executable
-├── gitweave/                   # Implementation
-└── docs/                      # Documentation
+│   ├── registry.yaml          # Configuration
+│   └── wiki/                  # Only if you run `gitweave wiki build`
+└── repos/                     # Cloned repositories
+    ├── shared-lib/
+    ├── api-service/
+    └── ml-models/
 ```
+
+GitWeave finds the workspace by looking for `.workspace/` in the current folder and its
+parents. Inside one of the repos (`repos/<name>/...`), `gitweave` hands off to plain git.
 
 ### Repository Types
 
-- **library**: Shared code, dependencies for other repos
+`type` is one of:
+
+- **library** (the default): Shared code, dependencies for other repos
+- **framework**: A base that other repos build on
 - **deployment**: Deployable services/applications
 - **research**: Notebooks, experiments, analysis
+
+An unknown value is read as `library`. No command uses `type` or `test_command` yet: they
+describe the repo for you and for tools that read the registry.
 
 ### Dependencies
 
@@ -149,9 +153,8 @@ repos:
 ```
 
 **Key behaviors:**
-- PRs are created in dependency order (base libs first)
-- Suggestions include dependent repos when base repos change
-- Operations can be ordered by dependencies
+- PRs are created and merged in dependency order (base libs first)
+- `suggest` adds the repos that depend on a matched repo
 
 ### Suggestion Rules
 
@@ -172,62 +175,54 @@ When you run `gitweave suggest "add new model API"`, gitweave matches keywords a
 
 ### Workspace Management
 
-#### `gitweave init`
+#### `gitweave setup`
 
-Initialize workspace and clone all repositories.
+Create the workspace folders and clone all repositories. It works anywhere, also outside
+an existing workspace.
 
 ```bash
-gitweave init
+gitweave setup [--workspace-dir DIR] [--registry FILE] [-y]
 ```
 
 **What it does:**
-- Creates `repos/` directory
-- Clones all repos from registry.yaml
-- Sets up remote tracking branches
+- Creates `.workspace/` and `repos/` (in the current folder, or `--workspace-dir`)
+- With no registry, writes a template `registry.yaml` and stops, so you can fill it in
+- With `--registry FILE`, copies it into `.workspace/` (asking first if one is there)
+- Clones every repo in the registry into `repos/<name>`, skipping ones already cloned
+- Exits 1 if any clone fails
 
 **Options:**
-- None (reads from `.workspace/registry.yaml`)
+- `--workspace-dir DIR` - Workspace folder (default: current folder)
+- `--registry FILE` - Copy this registry.yaml into `.workspace/`
+- `-y, --yes` - Replace an existing registry with `--registry FILE` without asking
 
-**Example output:**
-```
-Initializing workspace...
-
-📦 Cloning repositories...
-  ✓ shared-lib cloned
-  ✓ api-service cloned
-  ✓ ml-models cloned
-
-Workspace initialized successfully!
-```
+Run it again after adding repos to the registry: it clones only the new ones.
 
 #### `gitweave status`
 
 Show status of all repositories.
 
 ```bash
-gitweave status [--repos REPOS]
+gitweave status [-v]
 ```
 
 **Options:**
-- `--repos` - Check specific repos only
+- `-v, --verbose` - Also list the staged, modified and untracked files (first 5 of each)
 
-**Example:**
-```bash
-gitweave status
-gitweave status --repos ml-models,api-service
-```
+It always shows every repo in the registry.
 
 **Output:**
 ```
-Workspace Status
+                     Repository Status
+┏━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━━┓
+┃ Repository  ┃ Branch          ┃ Status ┃ Ahead ┃ Behind ┃
+┡━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━━┩
+│ shared-lib  │ feature/timeout │ dirty  │     - │      - │
+│ api-service │ feature/timeout │ dirty  │     - │      - │
+│ ml-models   │ feature/timeout │ clean  │     - │      - │
+└─────────────┴─────────────────┴────────┴───────┴────────┘
 
-┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━┳━━━━━━━━┓
-┃ Repository          ┃ Branch      ┃ Status ┃ Ahead  ┃ Behind ┃
-┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━╇━━━━━━━━┩
-│ shared-lib │ main        │ Clean  │ 0      │ 0      │
-│ api-service       │ feat/auth   │ Dirty  │ 1      │ 0      │
-│ ml-models          │ feat/auth   │ Dirty  │ 1      │ 0      │
-└─────────────────────┴─────────────┴────────┴────────┴────────┘
+Modified repositories: shared-lib, api-service
 ```
 
 #### `gitweave sync`
@@ -235,11 +230,14 @@ Workspace Status
 Pull latest changes from remote.
 
 ```bash
-gitweave sync [--repos REPOS]
+gitweave sync [--repos REPOS] [--remote REMOTE] [-y] [--no-wiki]
 ```
 
 **Options:**
-- `--repos` - Sync specific repos only
+- `--repos` - Sync specific repos only (default: all)
+- `--remote` - Remote to pull from (default: origin)
+- `-y, --yes` - Don't ask; repos with uncommitted changes are skipped
+- `--no-wiki` - Don't refresh the wiki afterwards (see [Workspace Wiki](#workspace-wiki-quire))
 
 **Example:**
 ```bash
@@ -251,14 +249,17 @@ gitweave sync --repos shared-lib
 
 #### `gitweave branch`
 
-Create and checkout a new branch across repos.
+Create and check out a new branch across repos.
 
 ```bash
-gitweave branch <branch-name> [--repos REPOS]
+gitweave branch <branch-name> [--repos REPOS] [--from-branch BRANCH] [-y]
 ```
 
 **Options:**
-- `--repos` - Create branch in specific repos only
+- `--repos` - `all` (the default), `auto` (only repos with uncommitted changes), or a
+  comma-separated list
+- `--from-branch` - Branch to start from (default: each repo's current branch)
+- `-y, --yes` - Skip the confirmation prompt
 
 **Example:**
 ```bash
@@ -276,14 +277,15 @@ gitweave branch fix/validation --repos shared-lib
 
 #### `gitweave checkout`
 
-Checkout existing branch across repos.
+Check out an existing branch across repos. If the branch exists only on the remote, a local
+tracking branch is created. Repos without the branch are skipped.
 
 ```bash
 gitweave checkout <branch-name> [--repos REPOS]
 ```
 
 **Options:**
-- `--repos` - Checkout in specific repos only
+- `--repos` - `all` (the default) or a comma-separated list
 
 **Example:**
 ```bash
@@ -301,41 +303,41 @@ gitweave checkout feature/PROJ-456 --repos ml-models,api-service
 Show changes across repositories.
 
 ```bash
-gitweave diff [--full] [--repos REPOS]
+gitweave diff [--repo REPO] [--staged] [--summary] [--full]
 ```
 
 **Options:**
-- `--full` - Show complete diff (not just summary)
-- `--repos` - Show diff for specific repos only
+- `--repo` - One repo only (default: every repo with changes)
+- `--staged` - Only staged changes
+- `--summary` - Only the number of files, insertions and deletions per repo
+- `--full` - The full diff
+
+By default it shows a table of changed files. Like `git diff`, it doesn't show untracked
+files.
 
 **Example:**
 ```bash
-# Summary view
+# Changed files per repo
 gitweave diff
 
 # Full diff
 gitweave diff --full
 
-# Specific repos
-gitweave diff --repos ml-models
+# One repo
+gitweave diff --repo ml-models
 ```
 
-**Output (summary):**
+**Output (default):**
 ```
-Changes Summary
+            Modified Files
+┏━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━┓
+┃ Repository  ┃ File       ┃ Changes ┃
+┡━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━┩
+│ api-service │ README.md  │   +1/-0 │
+│ shared-lib  │ client.py  │   +8/-2 │
+└─────────────┴────────────┴─────────┘
 
-shared-lib (feature/PROJ-456)
-  2 files changed, 25 insertions(+), 3 deletions(-)
-  Modified:
-    - gitweave/validation.py
-    - tests/test_validation.py
-
-api-service (feature/PROJ-456)
-  1 file changed, 15 insertions(+)
-  New files:
-    - src/routes/classifier.py
-
-Total: 3 files changed, 40 insertions(+), 3 deletions(-)
+Total: 2 files, +9 insertions, -2 deletions
 ```
 
 ### Committing Changes
@@ -350,9 +352,11 @@ gitweave commit -m "commit message" [-a] [--repos REPOS] [-y]
 
 **Options:**
 - `-m, --message` - Commit message (required)
-- `-a` - Stage all changes before committing
-- `--repos` - Commit specific repos only
-- `-y` - Skip confirmation prompt
+- `-a, --all` - Stage everything with `git add -A` first. Unlike `git commit -a`, this
+  includes new, untracked files.
+- `--repos` - `auto` (the default: repos with uncommitted changes), `all`, or a
+  comma-separated list. Only repos with changes are committed either way.
+- `-y, --yes` - Skip the confirmation prompt
 
 **Example:**
 ```bash
@@ -369,7 +373,7 @@ gitweave commit -m "docs: update README" -y
 **Best practices:**
 - Use conventional commits: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`
 - Keep messages concise but descriptive
-- Use `-a` flag to auto-stage changes
+- Use `-a` to stage changes, and check `gitweave status -v` first so no stray file gets in
 
 ### Pushing Changes
 
@@ -382,10 +386,11 @@ gitweave push [-u] [--remote REMOTE] [--repos REPOS] [-y]
 ```
 
 **Options:**
-- `-u` - Set upstream tracking (use for new branches)
+- `-u, --set-upstream` - Set upstream tracking (use for new branches)
 - `--remote` - Specify remote (default: origin)
-- `--repos` - Push specific repos only
-- `-y` - Skip confirmation prompt
+- `--repos` - `auto` (the default: repos with commits not on the remote yet), `all`, or a
+  comma-separated list
+- `-y, --yes` - Skip the confirmation prompt
 
 **Example:**
 ```bash
@@ -406,12 +411,19 @@ gitweave push --repos ml-models,api-service
 Create cross-linked pull requests.
 
 ```bash
-gitweave pr create [--base BASE] [--draft] [--reviewers auto] [--wiki-notes]
+gitweave pr create [-t TITLE] [-b BODY] [-s FILE] [-i] [--base BASE] [--draft] [--atomic]
+                   [--no-link] [--reviewers auto] [--wiki-notes]
 ```
 
 **Options:**
+- `-t, --title` / `-b, --body` - One title and body for every PR (asked for if missing)
+- `-s, --summaries-file FILE` - A title and body per repo, from a YAML file (see
+  [PR Workflows](PR_WORKFLOWS.md#per-repository-summaries))
+- `-i, --interactive` - Ask for a title and body per repo
 - `--base` - Base branch (default: main)
 - `--draft` - Create as draft PR
+- `--atomic` - Stop before creating any PR if one repo fails validation
+- `--no-link` - Don't add the cross-links
 - `--reviewers auto` - Request reviews from the people who wrote the changed code (needs a
   wiki; looks their commits up on GitHub). See [Workspace Wiki](#workspace-wiki-quire).
 - `--wiki-notes` - Add "Same idea elsewhere" and "Knowledge risk" sections from the wiki to
@@ -420,10 +432,10 @@ gitweave pr create [--base BASE] [--draft] [--reviewers auto] [--wiki-notes]
 **What it does:**
 1. **Validates:**
    - `gh` is installed and signed in (checked first)
-   - Only repos listed in `registry.yaml` are considered
+   - Only cloned repos listed in `registry.yaml` are considered, and only those whose
+     branch is not the base branch and has work not on it yet
    - All changes are committed
    - Branches are pushed to remote
-   - Not on base branch
 
 2. **Creates PRs in dependency order:**
    - Base library repos first
@@ -446,37 +458,28 @@ gitweave pr create --draft
 gitweave pr create --base develop
 ```
 
-**Example output:**
+**Example output (abbreviated):**
 ```
-🔍 Validating repositories...
-  ✓ All repos have committed changes
-  ✓ All branches are pushed to remote
-  ✓ Not on base branch
+Validating branches are ready for PR...
+All 2 repositories are ready for PR creation.
 
-Creating pull requests...
+Found 2 repositories to create PRs:
+  * api-service (branch: feature/timeout)
+  * shared-lib (branch: feature/timeout)
 
-Phase 1: Creating PRs in dependency order...
+Validating GitHub repositories...
+  OK api-service
+  OK shared-lib
 
-  [1/3] shared-lib
-    ✓ PR #123 created
-    https://github.com/GitWeave/shared-lib/pull/123
+Creating PRs in dependency order:
+  shared-lib -> api-service
 
-  [2/3] api-service
-    ✓ PR #456 created
-    https://github.com/GitWeave/api-service/pull/456
-    → Linked to: shared-lib#123
+Proceed with PR creation? [y/N]: y
 
-  [3/3] ml-models
-    ✓ PR #789 created
-    https://github.com/GitWeave/ml-models/pull/789
-    → Linked to: shared-lib#123
+Successfully created 2 PR(s):
+  (a table of repository, PR number and URL)
 
-Phase 2: Updating earlier PRs...
-
-  ✓ Updated shared-lib#123
-    → Added links to: api-service#456, ml-models#789
-
-Created 3 pull requests with automatic cross-linking!
+OK Each PR includes links to related PRs in other repos!
 ```
 
 #### `gitweave pr describe`
@@ -489,6 +492,8 @@ merge from main, is left out).
 gitweave pr describe REPO [--base BASE] [-o FILE]
 ```
 
+It reads committed work only: commit first. Pushing is not needed.
+
 The context goes to stdout. If the repo has a pull request template
 (`.github/pull_request_template.md`, `pull_request_template.md` or
 `docs/pull_request_template.md`, any case), it is included so the description follows
@@ -498,24 +503,14 @@ from it yourself, or pipe it to a model; with quire, `--local` writes it (see be
 
 #### `gitweave pr list`
 
-List open pull requests.
+List the open PR of each repo's current branch. It has no options.
 
 ```bash
-gitweave pr list [--repos REPOS] [--all]
-```
-
-**Options:**
-- `--repos` - Show PRs for specific repos only
-- `--all` - Show all PRs (not just open)
-
-**Example:**
-```bash
-# List open PRs
 gitweave pr list
-
-# List PRs for specific repos
-gitweave pr list --repos ml-models
 ```
+
+For the rest of the `pr` group (`edit`, `merge`, `checks`, `review-status`, `open`), see
+[PR Workflows](PR_WORKFLOWS.md).
 
 ### Repository Suggestions
 
@@ -544,37 +539,34 @@ mentions `gateway`), and where two repo names overlap only the longer one counts
 # Get suggestions
 gitweave suggest "add text classification validation"
 
-# Lower confidence threshold
-gitweave suggest "refactor auth" --min-confidence 0.2
+# Raise the confidence threshold
+gitweave suggest "refactor auth" --min-confidence 0.4
 
 # Show all suggestions
 gitweave suggest "optimize queries" --all
 ```
 
-**Output:**
+**Output** (with the registry above):
 ```
-Repository Suggestions
+Task: add a shared helper for model inference
 
-For task: "add text classification validation"
+Suggested repositories (min confidence: 10%):
 
-HIGH confidence:
-  ml-models (85%)
-    • keyword: classifier
-    • keyword: classification
-    • primary repository
+  ml-models (100%) HIGH
+    - matched keyword: model
+    - matched keyword: inference
+    - depends on: shared-lib
 
-MEDIUM confidence:
-  shared-lib (65%)
-    • keyword: validation
-    • dependency of ml-models
+  shared-lib (100%) HIGH
+    - matched keyword: shared
+    - matched keyword: helper
 
-LOW confidence:
-  api-service (35%)
-    • depends on: shared-lib
-
-💡 Tip: Modified repos: ml-models
-   Consider also updating: api-service
+  api-service (50%) MEDIUM
+    - depends on: shared-lib
 ```
+
+Below that it prints a short tip, and, if you already have changes, the repos that depend on
+the ones you changed.
 
 ### Workspace Wiki (quire)
 
@@ -714,7 +706,7 @@ gitweave pr create
 Sometimes you only need to work on specific repos:
 
 ```bash
-# Create branch in specific repos only
+# Create the branch in some repos only (the default is all of them)
 gitweave branch feature/PROJ-123 --repos shared-lib,api-service
 
 # Make changes...
@@ -832,10 +824,10 @@ gitweave suggest "add caching to model inference"
 
 # Output might show:
 # - ml-models (high confidence)
-# - shared-lib (medium confidence)
-# - api-service (low confidence)
+# - api-service (medium confidence, depends on a matched repo)
 
-# Now you know where to focus
+# Now you know where to focus. The branch goes in every repo;
+# pr create later skips the ones you didn't change.
 gitweave branch feature/PROJ-456
 # Make changes in suggested repos
 ```
@@ -858,9 +850,9 @@ repos:
 ```
 
 **Key insight:**
-- Changes to `core` likely require changes to `api` and `models`
-- gitweave will create PRs in order: core → api → models
-- gitweave will link PRs automatically
+- Changes to `core` may require changes to `api` and `models`
+- gitweave creates PRs with `core` first, then `api` and `models`
+- gitweave links the PRs automatically
 
 ### Selective Operations
 
@@ -885,17 +877,14 @@ gitweave pr create
    ```yaml
    repos:
      new-repo:
-       url: git@github.com:GitWeave/new-repo.git
+       url: git@github.com:your-org/new-repo.git
        type: library
        depends_on: []
-       test_command: pytest tests/
    ```
 
-2. Clone it:
+2. Clone it (from the workspace root; repos already cloned are skipped):
    ```bash
-   cd repos
-   git clone git@github.com:GitWeave/new-repo.git
-   cd ..
+   gitweave setup
    ```
 
 3. Use it:
@@ -922,22 +911,23 @@ cd ../..
 
 GitWeave validates before creating PRs. Common failures:
 
-**"Uncommitted changes detected"**
+**"The following repositories have uncommitted changes"**
 ```bash
 gitweave commit -m "message" -a
 ```
 
-**"Branches not pushed"**
+**"The following repositories have not been pushed"**
 ```bash
 gitweave push -u
 ```
 
-**"Currently on base branch"**
+**"No repositories with feature branches found."** (every repo is on the base branch, or
+has nothing new)
 ```bash
 gitweave branch feature/your-feature
 ```
 
-**"gh CLI not authenticated"**
+**"GitHub CLI is not authenticated."**
 ```bash
 gh auth login
 ```
@@ -989,11 +979,12 @@ gitweave push
 
 ### Can I skip repos during operations?
 
-Yes, use `--repos`:
+Yes, `branch`, `checkout`, `commit`, `push` and `sync` take `--repos`. `status` always
+shows every repo; `diff --repo` shows one.
 
 ```bash
-# Status of specific repos only
-gitweave status --repos ml-models,api-service
+# Diff of one repo only
+gitweave diff --repo ml-models
 
 # Sync specific repos only
 gitweave sync --repos shared-lib
@@ -1011,7 +1002,7 @@ Use the `--draft` flag:
 gitweave pr create --draft
 ```
 
-Draft PRs won't trigger CI/CD in some setups and won't notify reviewers.
+Draft PRs are still real PRs on GitHub, but they can't be merged until marked ready.
 
 ### How do I clean up after a feature is merged?
 
@@ -1022,10 +1013,8 @@ gitweave checkout main
 # Pull latest (includes your merged changes)
 gitweave sync
 
-# Delete feature branches locally (per repo)
-cd repos/shared-lib && git branch -d feature/PROJ-456 && cd ../..
-cd repos/ml-models && git branch -d feature/PROJ-456 && cd ../..
-# ... repeat for other repos ...
+# Delete the feature branch in every repo (git pass-through)
+gitweave branch -d feature/PROJ-456
 ```
 
 ### Can I use GitWeave with forks?
@@ -1040,11 +1029,13 @@ repos:
     depends_on: []
 ```
 
-When creating PRs, they'll target the default branch of your fork.
+`gitweave pr create` runs `gh pr create` in the repo, so the PR is opened against the
+`--base` branch (default `main`) of the repo `gh` picks for that clone. Check which one that
+is with `gh repo set-default --view` in `repos/<name>`.
 
 ---
 
 For more help:
+- [PR Workflows](PR_WORKFLOWS.md) - Summaries files, editing, merging
 - [Architecture](ARCHITECTURE.md) - Technical details
 - [Troubleshooting](TROUBLESHOOTING.md) - Common issues
-- [End-to-End Test Plan](../END_TO_END_TEST_PLAN.md) - Complete example

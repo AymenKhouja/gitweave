@@ -54,6 +54,7 @@ def review_status_command(
     - Yellow: Pending (awaiting review or checks in progress)
     - Red: Blocked (changes requested, failing checks, or conflicts)
 
+    \b
     Examples:
         gitweave pr review-status
 

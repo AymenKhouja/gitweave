@@ -62,6 +62,7 @@ def checks_command(
     - FAIL: Check failed (FAILURE, CANCELLED, TIMED_OUT, etc.)
     - ...: Check in progress or queued
 
+    \b
     Examples:
         gitweave pr checks
 

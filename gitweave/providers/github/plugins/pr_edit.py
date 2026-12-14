@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import click
 
-from gitweave.cli.context import pass_context
+from gitweave.cli.context import err_console, pass_context
 from gitweave.cli.helpers import console, gitweave_error_handler
 
 if TYPE_CHECKING:
@@ -44,6 +44,7 @@ def edit_command(
     With --interactive, opens your default editor (from $EDITOR or $VISUAL)
     to edit the PR body with the current content pre-populated.
 
+    \b
     Examples:
         gitweave pr edit ml-models --title "New title"
 
@@ -55,7 +56,7 @@ def edit_command(
     """
     # Validate inputs
     if not title and not body and not interactive:
-        console.print(
+        err_console.print(
             "[red]Error:[/red] Must provide --title, --body, or --interactive"
         )
         console.print("[dim]Use 'gitweave pr edit --help' for usage.[/dim]")
@@ -65,7 +66,7 @@ def edit_command(
     repo_path = ctx.git_ops.repos_dir / repo
     # .git is a file in submodules, worktrees and --separate-git-dir clones
     if not repo_path.is_dir() or not (repo_path / ".git").exists():
-        console.print(f"[red]Error:[/red] Repository '{repo}' not found.")
+        err_console.print(f"[red]Error:[/red] Repository '{repo}' not found.")
         console.print(f"[dim]Expected path: {repo_path}[/dim]")
         raise SystemExit(1)
 
@@ -73,19 +74,19 @@ def edit_command(
     try:
         branch = ctx.github_ops.get_current_branch(repo)
         if not branch:
-            console.print(
+            err_console.print(
                 f"[red]Error:[/red] Could not determine current branch for "
                 f"{repo}"
             )
             raise SystemExit(1)
     except Exception as e:
-        console.print(f"[red]Error:[/red] Failed to get current branch: {e}")
+        err_console.print(f"[red]Error:[/red] Failed to get current branch: {e}")
         raise SystemExit(1) from None
 
     # Check for existing PR
     pr_info = ctx.github_ops.get_pr_for_branch(repo, branch)
     if not pr_info:
-        console.print(f"[red]Error:[/red] No PR found for branch '{branch}' in {repo}.")
+        err_console.print(f"[red]Error:[/red] No PR found for branch '{branch}' in {repo}.")
         console.print("[dim]Create a PR first with 'gitweave pr create'[/dim]")
         raise SystemExit(1)
 

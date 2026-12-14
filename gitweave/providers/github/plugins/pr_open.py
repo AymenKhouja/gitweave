@@ -75,6 +75,7 @@ def open_command(
     The command opens PRs in dependency order (base libraries first) with
     a small delay between tabs to avoid overwhelming the browser.
 
+    \b
     Examples:
         gitweave pr open
 
@@ -156,12 +157,9 @@ def open_command(
         branch = ctx.github_ops.get_current_branch(ref_repo)
         if branch:
             for rel_repo in related_repos:
-                try:
-                    rel_pr = ctx.github_ops.get_pr_for_branch(rel_repo, branch)
-                    if rel_pr:
-                        prs[rel_repo] = rel_pr
-                except Exception:
-                    pass
+                rel_pr = ctx.github_ops.get_pr_for_branch(rel_repo, branch)
+                if rel_pr:
+                    prs[rel_repo] = rel_pr
 
     else:
         # Find PRs for current branch across all repos

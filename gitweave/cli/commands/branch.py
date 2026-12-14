@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import click
 from rich.markup import escape
 
-from gitweave.cli.context import pass_context
+from gitweave.cli.context import err_console, pass_context
 from gitweave.cli.helpers import (
     gitweave_error_handler,
     handle_repo_operation,
@@ -33,8 +33,10 @@ if TYPE_CHECKING:
 @click.argument("branch_name")
 @click.option(
     "--repos",
-    default="auto",
-    help="Repositories to create branch in (auto, all, or comma-separated list).",
+    default="all",
+    show_default=True,
+    help="Repositories to create the branch in: all, auto (only repos with "
+    "uncommitted changes), or a comma-separated list.",
 )
 @click.option(
     "--from-branch",
@@ -59,6 +61,7 @@ def branch(
     Creates a new branch with the same name in multiple repositories,
     ensuring consistency across your workspace.
 
+    \b
     Examples:
         gitweave branch feature/PROJ-123-new-endpoint
 
@@ -77,7 +80,7 @@ def branch(
     )
     # --branch expands shorthands like @{-1}; the name must come back as given
     if valid_name.returncode != 0 or valid_name.stdout.strip() != branch_name:
-        ctx.console.print(
+        err_console.print(
             f"[red]Error:[/red] '{escape(branch_name)}' is not a valid git branch name."
         )
         sys.exit(1)
@@ -165,6 +168,7 @@ def checkout(ctx: WorkspaceContext, branch_name: str, repos: str) -> None:
     Switches to the specified branch in multiple repositories. If the branch
     exists on remote but not locally, it will create a local tracking branch.
 
+    \b
     Examples:
         gitweave checkout main
 

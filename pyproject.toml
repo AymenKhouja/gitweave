@@ -5,13 +5,11 @@ build-backend = "hatchling.build"
 [project]
 name = "gitweave"
 version = "0.1.0"
-description = "GitWeave - Multi-repository workflow orchestration tool"
+description = "Multi-repo git CLI: one command across every repo, linked PRs in dependency order"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
-authors = [
-    { name = "GitWeave Contributors", email = "contact@gitweave.dev" },
-]
+authors = [{ name = "Aymen Khouja", email = "aymenkhouja29@gmail.com" }]
 keywords = ["cli", "git", "multi-repo", "workflow", "orchestration"]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -33,7 +31,6 @@ dependencies = [
     "gitpython>=3.1,<4.0",
     "rich>=13.0,<14.0",
     "textual>=0.40.0,<1.0",
-    "matplotlib>=3.10.8",
 ]
 
 [project.optional-dependencies]
@@ -74,6 +71,19 @@ Issues = "https://github.com/AymenKhouja/gitweave/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["gitweave"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/gitweave",
+    "/tests",
+    "/docs",
+    "/examples",
+    "/README.md",
+    "/LICENSE",
+    "/pyproject.toml",
+    "/uv.lock",
+]
+exclude = ["__pycache__", "*.pyc"]
 
 [tool.ruff]
 target-version = "py312"

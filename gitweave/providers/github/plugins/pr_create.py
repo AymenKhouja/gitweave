@@ -520,6 +520,7 @@ def create_command(
     \b
     --interactive     Prompt for title/body for each repo individually
 
+    \b
     Examples:
         gitweave pr create
 
@@ -556,13 +557,13 @@ def create_command(
 
     # 1. Check gh CLI first: candidate selection already asks GitHub for merged PRs
     if not ctx.github_ops.check_gh_installed():
-        console.print("[red]Error:[/red] GitHub CLI (gh) is not installed.")
+        err_console.print("[red]Error:[/red] GitHub CLI (gh) is not installed.")
         console.print("Install it from: [cyan]https://cli.github.com/[/cyan]")
         sys.exit(1)
 
     if not ctx.github_ops.check_gh_auth():
-        console.print("[red]Error:[/red] GitHub CLI is not authenticated.")
-        console.print("Run: [cyan]gh auth login[/cyan]")
+        err_console.print("[red]Error:[/red] gh is not signed in, or `gh auth status` failed.")
+        console.print("Run: [cyan]gh auth status[/cyan] to see why, or [cyan]gh auth login[/cyan]")
         sys.exit(1)
 
     # 2. Get repos whose branch has work that isn't on the base branch yet
@@ -575,7 +576,7 @@ def create_command(
         )
 
     if no_base and not candidate_repos and not already_merged and not compare_errors:
-        console.print(
+        err_console.print(
             f"[red]Error:[/red] None of these repos has a '{base}' branch: "
             f"{', '.join(no_base)}. Check --base."
         )
@@ -739,7 +740,7 @@ def create_command(
             branch = ctx.git_ops.get_current_branch(repo)
             repo_title, repo_body = prompt_interactive_summary(repo, branch)
             if not repo_title:
-                console.print(f"[red]Error:[/red] Title is required for {repo}")
+                err_console.print(f"[red]Error:[/red] Title is required for {repo}")
                 sys.exit(1)
             repo_summaries[repo] = (repo_title, repo_body)
     elif summaries_file:
@@ -758,12 +759,12 @@ def create_command(
                         repo, branch
                     )
                     if not repo_title:
-                        console.print(
+                        err_console.print(
                             f"[red]Error:[/red] Title is required for {repo}"
                         )
                         sys.exit(1)
                 else:
-                    console.print(
+                    err_console.print(
                         f"[red]Error:[/red] No title found for {repo} "
                         f"in summaries file"
                     )

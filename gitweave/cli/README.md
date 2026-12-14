@@ -16,14 +16,18 @@ cli/
 ├── pr_router.py      # Router for provider-specific PR commands
 └── commands/         # Individual CLI commands
     ├── __init__.py   # Command exports
-    ├── init.py       # gitweave init
+    ├── setup.py      # gitweave setup
     ├── status.py     # gitweave status, gitweave diff
     ├── sync.py       # gitweave sync, gitweave push
     ├── branch.py     # gitweave branch, gitweave checkout
     ├── commit.py     # gitweave commit
     ├── suggest.py    # gitweave suggest
+    ├── wiki.py       # gitweave wiki build/view/ask (optional, quire)
     └── help.py       # gitweave help <cmd> (git man-page delegation)
 ```
+
+The optional quire integration the commands call into lives next door, in
+`gitweave/integrations/` (`wiki.py`, `quire.py`, `describe.py`, `reviewers.py`).
 
 ## Quick Reference
 
@@ -31,20 +35,22 @@ cli/
 
 | Command | Description |
 |---------|-------------|
-| `gitweave init` | Initialize workspace and clone repositories |
+| `gitweave setup` | Create the workspace folders and clone repositories |
 | `gitweave status` | Show status across all repositories |
 | `gitweave diff [--full]` | Show changes summary or full diff |
 | `gitweave sync` | Pull latest changes from all remotes |
-| `gitweave push [-u]` | Push branches to remote |
-| `gitweave branch <name>` | Create branch across repositories |
-| `gitweave checkout <branch>` | Switch to branch across repos |
-| `gitweave commit -m <msg> [-a]` | Commit changes |
+| `gitweave push [-u]` | Push repos with unpushed commits |
+| `gitweave branch <name>` | Create branch in all repositories |
+| `gitweave checkout <branch>` | Switch to branch in all repos |
+| `gitweave commit -m <msg> [-a]` | Commit in repos with changes |
 | `gitweave suggest <task>` | Get repository recommendations |
 | `gitweave pr create` | Create cross-linked PRs |
 | `gitweave pr list` | List open PRs |
 | `gitweave pr merge` | Merge PRs in dependency order |
 | `gitweave pr review-status` | Show PR review/check status |
 | `gitweave pr checks` | Show CI/CD check status |
+| `gitweave pr describe <repo>` | Print a repo's branch, commits and diff as context for a description |
+| `gitweave wiki build` / `view` / `ask` | Optional wiki of the repos, built by quire |
 | `gitweave <git-cmd> [args]` | Run any git command across all repos (pass-through) |
 | `gitweave help <cmd>` | Show git's man-page help for any command |
 | `gw <any-command>` | Short alias for `gitweave` (identical behavior) |
@@ -74,17 +80,18 @@ The `--debug` flag (or `GITWEAVE_DEBUG=1` environment variable) enables:
 - Local variable display in stack traces
 - More detailed error information
 
-### Initialize Workspace
+### Set Up a Workspace
 
 ```bash
-# Initialize new workspace in current directory
-gitweave init
+# Set up in the current directory, cloning what .workspace/registry.yaml lists
+gitweave setup
 
-# With verbose output
-gitweave init -v
+# Copy a registry from elsewhere, set up in another folder, skip prompts
+gitweave setup --registry ./registry.yaml --workspace-dir ~/my-ws
 ```
 
-Creates `.workspace/registry.yaml` and clones repositories defined in the configuration.
+Creates `.workspace/` and `repos/`, writes a template `registry.yaml` if there is none,
+and clones the repositories the registry lists into `repos/`.
 
 ### Check Status
 
@@ -110,7 +117,7 @@ Status shows:
 # Pull updates from all repos
 gitweave sync
 
-# Push all repos to remote
+# Push repos that have commits not on the remote
 gitweave push
 
 # Push and set upstream tracking
@@ -120,21 +127,20 @@ gitweave push -u
 ### Branch Operations
 
 ```bash
-# Create branch across all repos
+# Create branch in all repos
 gitweave branch feature/new-feature
 
 # Create from specific base branch
-gitweave branch feature/new-feature --from main
+gitweave branch feature/new-feature --from-branch main
 
 # Only create in specific repos
-gitweave branch feature/new-feature --repos repo1,repo2
+gitweave branch feature/new-feature --repos shared-lib,api-service
 
-# Checkout existing branch across repos
+# Checkout existing branch in all repos (repos without it are skipped)
 gitweave checkout feature/existing-branch
-
-# Only checkout in repos where branch exists
-gitweave checkout feature/existing-branch --if-exists
 ```
+
+`branch`, `commit` and `push` ask for confirmation; `-y` skips it.
 
 ### Commit Changes
 
@@ -142,11 +148,11 @@ gitweave checkout feature/existing-branch --if-exists
 # Commit with message
 gitweave commit -m "Add new feature"
 
-# Commit all tracked changes (auto-stage)
+# Stage everything first (git add -A, so untracked files too) and commit
 gitweave commit -m "Add new feature" -a
 
 # Only commit in specific repos
-gitweave commit -m "Fix bug" --repos repo1,repo2
+gitweave commit -m "Fix bug" --repos shared-lib,api-service
 ```
 
 ### Repository Suggestions
@@ -158,8 +164,8 @@ gitweave suggest "fix authentication bug in API"
 # With minimum confidence threshold
 gitweave suggest "update model deployment" --min-confidence 0.3
 
-# Output as JSON
-gitweave suggest "add dashboard widget" --json
+# Show every suggestion, with no threshold
+gitweave suggest "add model endpoint" --all
 ```
 
 ### PR Commands
@@ -171,17 +177,16 @@ PR commands are routed through the active provider (detected automatically).
 gitweave pr create --title "Add feature" --body "Description"
 gitweave pr create --title "Draft PR" --draft
 
-# List open PRs
+# List open PRs for the current branches
 gitweave pr list
-gitweave pr list --state closed
 
 # Show PR review status
 gitweave pr review-status
-gitweave pr review-status --pr 42
+gitweave pr review-status --repos api-service
 
 # Show CI/CD checks
 gitweave pr checks
-gitweave pr checks --pr 42
+gitweave pr checks --failed-only
 
 # Merge PRs
 gitweave pr merge --method squash
@@ -200,7 +205,7 @@ gitweave tag v1.0.0                    # git tag in all repos
 gw log --oneline -5               # short alias
 
 # Target specific repos
-gitweave stash --gw-repos=frontend,backend
+gitweave stash --gw-repos=shared-lib,api-service
 
 # Destructive commands prompt for confirmation
 gitweave reset --hard HEAD~1           # shows confirmation prompt
@@ -219,6 +224,7 @@ gitweave help stash                    # shows git's man-page help
 |------|-------------|
 | `--gw-repos=<repos>` | Comma-separated repo names to target (default: all) |
 | `--gw-yes` | Skip destructive command confirmation |
+| `--gw-no-label` | No `[repo]` line before each repo's output when piped |
 
 **Behavior by context:**
 
@@ -226,7 +232,7 @@ gitweave help stash                    # shows git's man-page help
 |---------|----------|
 | Inside workspace root | Run across all configured repos |
 | Inside a repo subdirectory | Delegate to real git (IDE compatibility) |
-| Outside any workspace | Delegate to real git transparently |
+| Outside any workspace | `setup`, `pr`, `wiki` and `suggest` run GitWeave; everything else (including `--help`, `--version` and `init`) is plain git |
 
 ## WorkspaceContext
 
@@ -260,7 +266,7 @@ def my_command(ctx: WorkspaceContext) -> None:
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `workspace_root` | `Path` | Root directory of workspace |
+| `workspace_root` | `Path \| None` | Root directory of workspace (attribute, set by `initialize()`) |
 | `verbose` | `bool` | Verbose output enabled |
 | `debug` | `bool` | Debug mode enabled |
 | `console` | `Console` | Rich console for output |
@@ -322,12 +328,12 @@ def my_command(ctx: WorkspaceContext, verbose: bool) -> None:
 
 ```python
 import click
-from gitweave.cli import pass_context, handle_gitweave_errors, display_error
-from gitweave.core import GitWeaveError, GitError
+from gitweave.cli import WorkspaceContext, display_error, gitweave_error_handler, pass_context
+from gitweave.core import GitError
 
 @click.command()
 @pass_context
-@handle_gitweave_errors  # Automatically catches and displays GitWeaveError
+@gitweave_error_handler  # Automatically catches and displays GitWeaveError
 def my_command(ctx: WorkspaceContext) -> None:
     """Command with automatic error handling."""
     ctx.initialize()
@@ -368,57 +374,52 @@ from gitweave.cli.helpers import (
 display_error(error)
 
 # Decorator for automatic error handling
-@handle_gitweave_errors
+@gitweave_error_handler
 def my_function():
     pass
 
 # Context manager for error handling
-with gitweave_error_handler():
+with handle_gitweave_errors():
     risky_operation()
 ```
 
 ### Validation
 
 ```python
-from gitweave.cli.validators import (
-    validate_branch_name,
-    validate_repo_names,
-    BranchNameValidator,
-    RepoNamesValidator,
-)
+from gitweave.cli.helpers import resolve_repos
+from gitweave.cli.validators import ensure_repos_not_empty, validate_and_filter_repos
 
-# Validate branch name format
-validate_branch_name("feature/new-feature")  # OK
-validate_branch_name("invalid branch name")  # Raises ValidationError
+# "auto" (repos with uncommitted changes), "all", or "a,b"
+target = resolve_repos(ctx, "all")
 
-# Validate repository names against config
-validate_repo_names(["repo1", "repo2"], config)  # OK
-validate_repo_names(["unknown-repo"], config)    # Raises ValidationError
+# Prints a message and returns False when the list is empty
+if not ensure_repos_not_empty(ctx, target, "all"):
+    return
 
-# Click validators for options
-@click.option("--branch", callback=BranchNameValidator())
-@click.option("--repos", callback=RepoNamesValidator(ctx))
+# Drops repos that are not cloned or not git repos, with a warning
+validated = validate_and_filter_repos(ctx, target, operation_name="push")
+if not validated.has_valid:
+    sys.exit(1)
+for repo in validated.valid_repos:
+    ...
 ```
+
+`require_valid_repos(...)` does the same as a decorator on a command.
 
 ### Progress Indicators
 
 ```python
-from gitweave.cli.progress import (
-    create_progress_spinner,
-    create_multi_repo_progress,
-    RepoProgressTask,
-)
+from gitweave.cli.progress import print_results_summary, repo_progress
 
-# Simple spinner
-with create_progress_spinner("Cloning...") as progress:
-    clone_repository()
+with repo_progress(repo_names, ctx.console, "Syncing") as tracker:
+    for repo in tracker:
+        try:
+            sync_repo(repo)
+            tracker.mark_success("Synced")
+        except Exception as e:
+            tracker.mark_failure(str(e))
 
-# Multi-repo progress
-with create_multi_repo_progress(repo_names) as progress:
-    for repo in repo_names:
-        progress.update_repo(repo, "Syncing...")
-        sync_repo(repo)
-        progress.complete_repo(repo)
+print_results_summary(tracker.results, ctx.console, success_msg="Synced")
 ```
 
 ## PR Router
@@ -433,8 +434,8 @@ from gitweave.cli.pr_router import pr_group
 
 # Commands are loaded from:
 # 1. gitweave/providers/<provider>/plugins/ (built-in)
-# 2. ~/.gitweave/providers/<provider>/plugins/ (user)
-# 3. GITWEAVE_PLUGIN_PATH/<provider>/ (environment)
+# 2. ~/.gitweave/plugins/<provider>/ (user, provider-specific)
+# 3. ~/.gitweave/plugins/ (user, any provider)
 ```
 
 ### Available PR Commands
@@ -442,14 +443,14 @@ from gitweave.cli.pr_router import pr_group
 | Command | Description |
 |---------|-------------|
 | `pr create` | Create cross-linked PRs |
-| `pr list` | List open PRs |
-| `pr describe` | Show PR details |
+| `pr list` | List open PRs for the current branches |
+| `pr describe` | Print branch, commits and diff as context for a PR description (`--local`: a model writes it) |
 | `pr edit` | Edit PR title/body |
-| `pr merge` | Merge PRs |
-| `pr open` | Open PR in browser |
+| `pr merge` | Merge PRs in dependency order |
+| `pr open` | Open related PRs in the browser |
 | `pr checks` | Show CI/CD check status |
 | `pr review-status` | Show review status |
-| `pr review` | Submit a review |
+| `pr review-tui` | (Experimental) Interactive TUI for reviewing PRs |
 
 ## Environment Variables
 
@@ -493,9 +494,9 @@ class GitWeaveGroup(click.Group):
         if cmd is not None:
             return cmd
 
-        # 2. Create dynamic pass-through command
-        # Runs 'git <cmd_name> <args>' across all repos
-        return create_passthrough_command(cmd_name)
+        # 2. Build a click command on the fly that runs
+        #    'git <cmd_name> <args>' across the repos (--gw-repos, --gw-yes, --gw-no-label)
+        ...
 ```
 
 ### Context Decorator

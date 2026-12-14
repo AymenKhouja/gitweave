@@ -1,11 +1,12 @@
 # GitWeave Examples
 
-This directory contains example files and workflows to help you get the most out of GitWeave.
+Example files and workflows for GitWeave. The examples use a workspace with three repos:
+`shared-lib`, and `api-service` and `ml-models`, which both depend on it.
 
 ## Files in This Directory
 
 ### [summaries.yaml](summaries.yaml)
-Complete example of a summaries file for creating PRs with different titles and descriptions per repository.
+A summaries file: a different PR title and description per repository.
 
 **Use it:**
 ```bash
@@ -15,113 +16,98 @@ gitweave pr create --summaries-file summaries.yaml
 ```
 
 **What it shows:**
-- Default title/body for all repos
-- Per-repo customization
-- Full PR template with all sections
-- Alternative minimal formats
+- A default title and body
+- Per-repo titles and bodies
+- How title and body fall back, each on its own
+- Shorter variants: titles only, bodies only
 
 ### [QUICK_REFERENCE.md](QUICK_REFERENCE.md)
-One-page quick reference card with all common commands and workflows.
-
-**Use it:**
-```bash
-# View in terminal
-cat examples/QUICK_REFERENCE.md
-
-# Or open in editor
-code examples/QUICK_REFERENCE.md
-```
-
-**What it covers:**
-- Basic workflow
-- All PR creation methods
-- PR editing commands
-- AI description generation
-- Common options and flags
-- Example workflows
-- Troubleshooting quick fixes
+A one-page list of the common commands and workflows.
 
 ## Example Workflows
 
+`branch`, `commit` and `push` ask before they act; add `-y` to skip the question (for
+example in scripts or when an agent runs them). `pr create` always asks.
+
 ### 1. Simple Multi-Repo Feature
 
-**Scenario:** Add a feature that touches 2-3 repos with similar changes.
+**Scenario:** A feature that touches 2 or 3 repos, with one PR description for all.
 
 ```bash
-# Create branch
+# Create the branch in every repo
 gitweave branch feature/PROJ-123-add-caching
 
 # Make changes
-# ... edit files in repos/core/ and repos/api/ ...
+# ... edit files in repos/shared-lib/ and repos/api-service/ ...
 
-# Commit and push
+# Commit and push (only the repos with changes)
 gitweave commit -m "feat: add Redis caching layer" -a
 gitweave push -u
 
-# Create PRs with same description
+# Create PRs with the same title and description (it asks for them)
 gitweave pr create
 ```
 
-### 2. Complex Multi-Repo Feature (Different Contexts)
+### 2. Multi-Repo Feature with Different Descriptions
 
-**Scenario:** Add a feature where each repo has different responsibilities and needs different PR descriptions.
+**Scenario:** Each repo does a different part of the feature, so each PR needs its own
+description.
 
 ```bash
-# Create branch
+# Create the branch in every repo
 gitweave branch feature/PROJ-456-text-classification
 
 # Make changes
-# ... edit files across multiple repos ...
+# ... edit files across the repos ...
 
-# Generate AI descriptions for each repo
-gitweave pr describe shared-lib --output pr_core.md
-gitweave pr describe api-service --output pr_api.md
-gitweave pr describe ml-models --output pr_models.md
-
-# Review AI-generated descriptions and create summaries file
-cat > summaries.yaml << 'EOF'
-default:
-  title: "feat: add text classification"
-  body: "See related PRs"
-
-repos:
-  shared-lib:
-    title: "feat: add input validation"
-    body: |
-EOF
-cat pr_core.md >> summaries.yaml
-cat >> summaries.yaml << 'EOF'
-
-  api-service:
-    title: "feat: add classification API"
-    body: |
-EOF
-cat pr_api.md >> summaries.yaml
-cat >> summaries.yaml << 'EOF'
-
-  ml-models:
-    title: "feat: deploy classifier model"
-    body: |
-EOF
-cat pr_models.md >> summaries.yaml
-
-# Commit and push
+# Commit and push first: pr describe reads committed work only
 gitweave commit -m "feat: add text classification feature" -a
 gitweave push -u
 
-# Create PRs with custom descriptions
+# Have a model write each description from the repo's context
+for repo in shared-lib api-service ml-models; do
+  gitweave pr describe "$repo" | \
+    claude -p "Write a PR description for this change. Markdown, no title." \
+    > "desc_${repo}.md"
+done
+
+# Review and edit desc_*.md, then build summaries.yaml from them
+python3 << 'EOF'
+import yaml
+
+titles = {
+    "shared-lib": "feat: add input validation",
+    "api-service": "feat: add classification API",
+    "ml-models": "feat: deploy classifier model",
+}
+summaries = {
+    "default": {"title": "feat: add text classification", "body": "See related PRs"},
+    "repos": {
+        repo: {"title": title, "body": open(f"desc_{repo}.md").read()}
+        for repo, title in titles.items()
+    },
+}
+with open("summaries.yaml", "w") as f:
+    yaml.safe_dump(summaries, f, sort_keys=False, allow_unicode=True)
+EOF
+
+# Create PRs with the per-repo descriptions
 gitweave pr create --summaries-file summaries.yaml
 
 # Clean up
-rm pr_*.md
+rm desc_*.md summaries.yaml
 ```
+
+Any model CLI works in place of `claude -p`. With the optional quire extra,
+`gitweave pr describe --summaries summaries.yaml` writes the whole file with a model in one
+step (see the [user guide](../docs/USER_GUIDE.md#workspace-wiki-quire)).
 
 ### 3. Quick Bug Fix with Interactive PRs
 
-**Scenario:** Quick fix across 2 repos, want to customize descriptions on the fly.
+**Scenario:** A quick fix across 2 repos, with descriptions typed in as you go.
 
 ```bash
-# Create fix branch
+# Create the fix branch
 gitweave branch fix/PROJ-789-auth-token
 
 # Make fixes
@@ -131,204 +117,133 @@ gitweave branch fix/PROJ-789-auth-token
 gitweave commit -m "fix: correct token validation" -a
 gitweave push -u
 
-# Create PRs interactively
+# Create PRs: asks for a title and a one-line body for each repo
 gitweave pr create --interactive
-# Prompts you for title/description for each repo
 
-# Later: Update PR based on review feedback
+# Later: rewrite a PR body in your editor after review
 gitweave pr edit shared-lib --interactive
 ```
 
 ### 4. Updating PRs After Review
 
-**Scenario:** Reviewer asks for clarifications in PR description.
+**Scenario:** A reviewer asks for more detail in a PR description.
 
 ```bash
-# Update one PR
+# Rewrite the body in your editor
 gitweave pr edit ml-models --interactive
 
-# Or add specific information
+# Or replace the body (--body replaces it, it does not append)
 gitweave pr edit ml-models --body "$(cat << 'EOF'
 ## Summary
-Deploys text classification model using DistilBERT.
+Deploys the text classification model using DistilBERT.
 
 ## Breaking Changes
 - Requires GPU nodes with 16GB VRAM
-- Python 3.12+ required
+- Requires Python 3.12+
 
 ## Migration Steps
-1. Upgrade Python to 3.10
-2. Update GPU node pool
-3. Deploy with new resource limits
+1. Upgrade Python to 3.12
+2. Update the GPU node pool
+3. Deploy with the new resource limits
 EOF
 )"
 
-# Update title to clarify scope
+# Clarify the title
 gitweave pr edit ml-models --title "feat: deploy text classification (DistilBERT v2)"
 ```
 
-### 5. Working on Subset of Repos
+### 5. Working on Some of the Repos
 
-**Scenario:** Feature only needs changes in 2 of 5 repos.
+**Scenario:** The feature only needs changes in 2 of the repos.
 
 ```bash
-# Create branch in all repos (consistency)
+# Create the branch in every repo, so they all stay on the same branch
 gitweave branch feature/PROJ-101-api-optimization
 
-# Make changes only in specific repos
+# Make changes only in some repos
 # ... edit files in repos/api-service/ ...
 # ... edit files in repos/shared-lib/ ...
 
-# Commit only changed repos
-gitweave commit -m "feat: optimize API response caching" --repos api-service,shared-lib -a
+# commit and push only touch repos with changes, so no --repos is needed
+gitweave commit -m "feat: optimize API response caching" -a
+gitweave push -u
 
-# Push only changed repos
-gitweave push --repos api-service,shared-lib -u
-
-# PR creation automatically handles only modified repos
+# pr create skips ml-models: its branch has nothing new compared to main
 gitweave pr create --interactive
 ```
 
-### 6. Using AI Descriptions as Templates
+### 6. Model Draft, Then Your Edits
 
-**Scenario:** Let AI write first draft, then customize.
+**Scenario:** Let a model write the first draft, then add what the diff can't show.
 
 ```bash
-# Generate AI description
-gitweave pr describe ml-models --output pr_draft.md
+# Draft a description from the context
+gitweave pr describe ml-models | \
+  claude -p "Write a PR description for this change" > pr_draft.md
 
-# Edit the draft
-code pr_draft.md
-# ... customize with business context, decision rationale, etc. ...
+# Edit the draft: add business context, decision rationale, etc.
+"${EDITOR:-vi}" pr_draft.md
 
-# Use edited description for PR
+# Use it for an open PR
 gitweave pr edit ml-models --body "$(cat pr_draft.md)"
-
-# Or use for initial PR creation
-cat > summaries.yaml << EOF
-repos:
-  ml-models:
-    title: "feat: deploy classifier model"
-    body: |
-$(cat pr_draft.md)
-EOF
-
-gitweave pr create --summaries-file summaries.yaml
 ```
 
-### 7. Standardized Team PR Format
+To use the draft when creating the PR instead, put it in a summaries file with the Python
+snippet from workflow 2: it indents the text correctly, which appending with `cat` does not.
 
-**Scenario:** Ensure all PRs follow team's template.
+### 7. Your Team's PR Format
+
+**Scenario:** Every PR should follow the team's template.
+
+Put the template in each repo as `.github/pull_request_template.md`. `pr describe` adds the
+repo's template to the context, so the model fills it in:
 
 ```bash
-# Create team template
-cat > pr_template.yaml << 'EOF'
-default:
-  body: |
-    ## Summary
-    [What changed and why]
-
-    ## Changes
-    - [Key change 1]
-    - [Key change 2]
-
-    ## Technical Details
-    [Implementation notes]
-
-    ## Testing
-    - [ ] Unit tests added/updated
-    - [ ] Integration tests pass
-    - [ ] Manual testing completed
-    - [ ] Load testing (if applicable)
-
-    ## Breaking Changes
-    [List breaking changes or "None"]
-
-    ## Migration Steps
-    [Required steps or "None"]
-
-    ## Rollback Plan
-    [How to rollback or "Standard rollback"]
-EOF
-
-# Generate AI descriptions that fill template
-for repo in $(gitweave status --repos all | awk '{print $1}'); do
-  echo "Generating for $repo..."
-  gitweave pr describe "$repo" --output "pr_${repo}.md"
-  # Manually merge AI output with template
+for repo in shared-lib api-service ml-models; do
+  gitweave pr describe "$repo" | \
+    claude -p "Write the PR description for this change, following the repo's PR template" \
+    > "desc_${repo}.md"
 done
-
-# Create final summaries
-# ... merge template with AI-generated content ...
-
+# Build summaries.yaml from desc_*.md as in workflow 2, then:
 gitweave pr create --summaries-file summaries.yaml
 ```
 
-## Tips and Best Practices
+## Tips
 
-### Summaries File Management
+### Where to Keep the Summaries File
 
-**Option 1: Version in Git**
-```bash
-# Add summaries.yaml to your feature branch
-git add summaries.yaml
-git commit -m "chore: add PR summaries for review"
+The workspace root is not a git repository, so a `summaries.yaml` there is never committed.
+Keep it until the PRs are open, then delete it. If someone should read the descriptions
+before the PRs exist, send them the file.
 
-# Team reviews before creating PRs
-# Then:
-gitweave pr create --summaries-file summaries.yaml
+### Better Model Drafts
 
-# After PRs created, remove file
-git rm summaries.yaml
-git commit -m "chore: remove PR summaries (PRs created)"
-```
-
-**Option 2: Keep Local Only**
-```bash
-# Add to .gitignore
-echo "summaries.yaml" >> .gitignore
-
-# Create as needed
-gitweave pr create --summaries-file summaries.yaml
-```
-
-### AI Description Quality
-
-**Make AI descriptions better:**
-1. Write good commit messages (AI uses them)
-2. Make focused commits (easier to describe)
-3. Add comments explaining non-obvious changes
-4. Use AI draft as starting point, add context
-
-**What to add manually:**
-- Business context (why this change matters)
-- Decision rationale (why this approach)
-- Alternatives considered
-- Future considerations
-- Team-specific context
+1. Write good commit messages: they are part of the context
+2. Make focused commits
+3. Add comments that explain non-obvious changes
+4. Treat the draft as a start, and add:
+   - Why the change matters
+   - Why this approach, and what else was considered
+   - What comes next
 
 ### Interactive vs File
 
-**Use Interactive when:**
-- Quick, ad-hoc changes
-- Simple descriptions
-- Only 2-3 repos involved
-- First time doing similar change
+**Use interactive mode when:**
+- The change is small and each repo needs one line
+- Only 2 or 3 repos are involved
 
-**Use Summaries File when:**
-- Complex multi-repo changes
-- Need to review descriptions before creating PRs
-- Want team to review PR plans
-- Repetitive workflows (save and reuse)
-- CI/CD integration
+**Use a summaries file when:**
+- The descriptions are long or formatted
+- You want to review the descriptions before the PRs exist
+- A model writes them
 
 ## Common Patterns
 
-### Pattern: Reusable Summaries Template
+### Reusable Summaries Template
 
-Create templates for common change types:
+Keep a template for a common kind of change:
 
-```bash
+```yaml
 # templates/feature-template.yaml
 default:
   title: "feat: [FEATURE NAME]"
@@ -343,159 +258,40 @@ default:
     ## Testing
     - [ ] Unit tests added
     - [ ] Integration tests pass
+```
 
-# Copy and customize
+```bash
 cp templates/feature-template.yaml summaries.yaml
 # Edit summaries.yaml
 gitweave pr create --summaries-file summaries.yaml
 ```
 
-### Pattern: AI-Assisted Workflow
+### PRs in Two Steps
+
+`pr create` has no `--repos` option. It takes every repo whose branch has work not on the
+base branch yet, and stops if one of them has uncommitted changes. To open the `shared-lib`
+PR first while `api-service` is still in progress, stash `api-service`'s changes for a
+moment:
 
 ```bash
-# 1. Make changes
-# ... code ...
-
-# 2. Generate AI descriptions
-gitweave pr describe core --output desc_core.md
-gitweave pr describe api --output desc_api.md
-gitweave pr describe models --output desc_models.md
-
-# 3. Review and adjust
-# ... edit desc_*.md files ...
-
-# 4. Create summaries from descriptions
-python << 'EOF'
-import yaml
-
-summaries = {
-    "default": {
-        "title": "feat: add text classification",
-        "body": "See related PRs"
-    },
-    "repos": {
-        "shared-lib": {
-            "title": "feat: add input validation",
-            "body": open("desc_core.md").read()
-        },
-        "api-service": {
-            "title": "feat: add classification API",
-            "body": open("desc_api.md").read()
-        },
-        "ml-models": {
-            "title": "feat: deploy classifier model",
-            "body": open("desc_models.md").read()
-        }
-    }
-}
-
-with open("summaries.yaml", "w") as f:
-    yaml.dump(summaries, f, default_flow_style=False, sort_keys=False)
-EOF
-
-# 5. Create PRs
-gitweave pr create --summaries-file summaries.yaml
-```
-
-### Pattern: Incremental PR Creation
-
-```bash
-# Create PRs for ready repos first
 gitweave commit -m "feat: add core validation" --repos shared-lib -a
-gitweave push --repos shared-lib -u
-gitweave pr create --repos shared-lib
-
-# Continue working on other repos
-# ... make changes ...
-
-# Create remaining PRs later
-gitweave commit -m "feat: add API and deployment" -a
 gitweave push -u
+gitweave stash -u --gw-repos=api-service  # git pass-through; -u also stashes new files
 gitweave pr create
-
-# PRs will still be cross-linked correctly
+gitweave stash pop --gw-repos=api-service
 ```
 
-## Automation Ideas
-
-### Git Hook for AI Descriptions
-
-```bash
-# .git/hooks/pre-push
-#!/bin/bash
-
-echo "Generating AI PR descriptions..."
-for repo in shared-lib api-service ml-models; do
-  if gitweave status --repos $repo | grep -q "Dirty\|Ahead"; then
-    gitweave pr describe $repo --output ".pr_desc_${repo}.md"
-    echo "  ✓ Generated for $repo"
-  fi
-done
-
-echo ""
-echo "AI descriptions saved to .pr_desc_*.md"
-echo "Review before creating PRs:"
-echo "  gitweave pr create --summaries-file <your-summaries-file>"
-```
-
-### Shell Script for Common Workflow
-
-```bash
-#!/bin/bash
-# create-prs.sh
-
-# Generate descriptions
-echo "Generating AI descriptions..."
-for repo in $(gitweave status | grep -E "Dirty|Ahead" | awk '{print $1}'); do
-  gitweave pr describe "$repo" --output "desc_${repo}.md"
-done
-
-# Create summaries file
-echo "Creating summaries file..."
-# ... logic to create summaries.yaml from desc_*.md ...
-
-# Commit and push
-gitweave commit -m "${1:-feat: add changes}" -a
-gitweave push -u
-
-# Create PRs
-gitweave pr create --summaries-file summaries.yaml
-
-# Cleanup
-rm desc_*.md summaries.yaml
-```
-
-Usage:
-```bash
-./create-prs.sh "feat: add text classification"
-```
-
-## Learning Path
-
-**Week 1: Basics**
-- Use standard `gitweave pr create` (same title/description)
-- Practice `gitweave pr edit` to fix mistakes
-
-**Week 2: Interactive Mode**
-- Use `gitweave pr create --interactive`
-- Get comfortable with per-repo customization
-
-**Week 3: AI Descriptions**
-- Try `gitweave pr describe` for complex changes
-- Learn to refine AI-generated descriptions
-
-**Week 4: Summaries Files**
-- Create reusable templates
-- Integrate into team workflow
-- Set up automation
+On a later `pr create`, a repo that already has a PR shows as `FAIL ... PR already exists`
+and is skipped (unless you pass `--atomic`). The new PRs link to each other, not to the
+earlier one: add those links with `gitweave pr edit`.
 
 ## Need Help?
 
 - [User Guide](../docs/USER_GUIDE.md) - Complete guide
-- [PR Workflows](../docs/PR_WORKFLOWS.md) - Advanced PR features (detailed)
+- [PR Workflows](../docs/PR_WORKFLOWS.md) - Summaries, editing, merging
 - [Troubleshooting](../docs/TROUBLESHOOTING.md) - Common issues
 - [Quick Reference](QUICK_REFERENCE.md) - Command cheat sheet
 
 ## Feedback
 
-Found a useful workflow not documented here? Please share it with the team!
+Found a useful workflow that isn't here? Open an issue or a pull request.

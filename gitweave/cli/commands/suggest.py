@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 @click.argument("task_description", nargs=-1, required=True)
 @click.option(
     "--min-confidence",
-    type=float,
+    type=click.FloatRange(0.0, 1.0),
     default=0.1,
     help="Minimum confidence threshold (0.0 to 1.0).",
 )
@@ -95,21 +95,13 @@ def suggest(
     description = " ".join(task_description)
 
     if not description.strip():
-        ctx.console.print("[red]Error:[/red] Task description cannot be empty")
-        return
+        raise click.UsageError("Task description cannot be empty")
 
     # Display the task being analyzed
     ctx.console.print(f"\n[bold cyan]Task:[/bold cyan] {escape(description)}\n")
 
     # Apply --all flag
     effective_min_confidence = 0.0 if show_all else min_confidence
-
-    # Validate min_confidence
-    if not 0.0 <= effective_min_confidence <= 1.0:
-        ctx.console.print(
-            f"[red]Error:[/red] min-confidence must be between 0.0 and 1.0, got {min_confidence}"
-        )
-        return
 
     # Get suggestions using the engine
     wiki, settings = _wiki_and_settings(

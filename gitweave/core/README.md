@@ -91,27 +91,27 @@ The `WorkspaceConfig` class holds all configuration data and provides dependency
 from gitweave.core import WorkspaceConfig
 
 # Access repository information
-config.repo_names           # ['frontend', 'backend', 'shared-lib']
+config.repo_names           # ['shared-lib', 'api-service', 'ml-models']
 config.primary_repos        # ['shared-lib']
-config.repos['frontend']    # RepoConfig object
+config.repos['api-service'] # RepoConfig object
 
 # Get specific repository
-repo = config.get_repo("frontend")  # Raises KeyError if not found
+repo = config.get_repo("api-service")  # Raises KeyError if not found
 
 # Dependency resolution
-deps = config.get_dependencies("frontend")     # {'shared-lib'}
-dependents = config.get_dependents("shared-lib")  # {'frontend', 'backend'}
+deps = config.get_dependencies("api-service")  # {'shared-lib'}
+dependents = config.get_dependents("shared-lib")  # {'api-service', 'ml-models'}
 
 # Topological sort (dependencies first)
-ordered = config.topological_sort()  # ['shared-lib', 'backend', 'frontend']
-ordered = config.topological_sort(["frontend", "shared-lib"])  # Partial sort
+ordered = config.topological_sort()  # ['shared-lib', 'api-service', 'ml-models'] (dependencies first)
+ordered = config.topological_sort(["api-service", "shared-lib"])  # Partial sort
 
 # Iterate in dependency order
 for repo_config in config.iter_repos_by_dependency():
     print(repo_config.name)
 
 # Keyword index for suggestion engine
-config.keyword_index  # {'ui': ['frontend'], 'api': ['backend'], ...}
+config.keyword_index  # {'api': ['api-service'], 'model': ['ml-models'], ...}
 
 # Clear caches after modification
 config.clear_cache()
@@ -316,7 +316,7 @@ except WorkspaceNotFoundError as e:
     print(f"Error: {e.message}")
     print(f"Suggestion: {e.suggestion}")
     # Error: Could not find workspace root (.workspace directory)...
-    # Suggestion: Run `gitweave init` to create a new workspace...
+    # Suggestion: how to fix it
 except ConfigError as e:
     print(f"Config error: {e.message}")
     print(f"Config path: {e.config_path}")
@@ -373,7 +373,7 @@ clear_plugin_directories_cache()
 ## Design Principles
 
 1. **Provider-Agnostic**: Core module has no dependencies on specific Git hosting providers
-2. **Immutable Configuration**: `RepoConfig` and `SuggestionRule` are frozen dataclasses
+2. **Immutable Repo Settings**: `RepoConfig`, `SuggestionRule` and `QuireSettings` are frozen dataclasses (`WorkspaceConfig` is a plain one)
 3. **Protocol-Based Interfaces**: Enables dependency injection and easy testing
 4. **Actionable Errors**: All exceptions include suggestions for recovery
 5. **Type Safety**: Full mypy strict mode compliance with Literal types

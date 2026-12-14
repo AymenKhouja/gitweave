@@ -29,13 +29,14 @@ merges in that same order, and it refuses to merge a repo while one of its depen
 is still open.
 
 **2. It *is* git.** Any git command works across every repo: `gitweave stash`,
-`gitweave log --oneline -3`, `gitweave tag v1.2.0`. You can `alias git=gitweave`: outside a
-workspace, and inside any of its repos, it hands off to the real `git` binary, so `git` stays
-plain git. At the workspace level (the root, or any folder that isn't one of the repos),
-`git` means GitWeave. There, `init`, `status`, `diff`, `branch`, `checkout`, `commit` and
-`push` are GitWeave's own commands with their own options, so `git status --short` fails
-and `git checkout -- file` is read as a branch name. The hand-off costs about 0.2 s of
-Python startup per call.
+`gitweave log --oneline -3`, `gitweave tag v1.2.0`. You can `alias git=gitweave`: inside any
+of the workspace's repos, it hands off to the real `git` binary, so `git` stays plain git.
+Outside a workspace it does too, except for the commands git doesn't have (`setup`, `pr`,
+`wiki`, `suggest`, `info`), which run GitWeave. At the workspace level (the root, or any folder that
+isn't one of the repos), `git` means GitWeave. There, `setup`, `status`, `diff`, `branch`,
+`checkout`, `commit` and `push` are GitWeave's own commands with their own options, so
+`git status --short` fails and `git checkout -- file` is read as a branch name. The hand-off
+costs about 0.2 s of Python startup per call.
 
 **3. Built to be driven by an AI agent.** Every step is a plain command with plain output.
 `gitweave pr describe` packages a repo's diff and commits for an agent to summarize, and
@@ -48,18 +49,25 @@ Everything in point 4 is quire's work; see [Built on quire](#built-on-quire).
 
 ## Quick start
 
-You need Python 3.12+, git, and the [GitHub CLI](https://cli.github.com/) (`gh`), logged in
-with `gh auth login`.
+You need Python 3.12+ and git. The `pr` commands also need the
+[GitHub CLI](https://cli.github.com/) (`gh`), logged in with `gh auth login`.
 
 ```bash
 pip install git+https://github.com/AymenKhouja/gitweave.git
 ```
 
+In a [uv](https://docs.astral.sh/uv/) virtual environment, use `uv pip install` with the same URL.
+
+Make an empty folder. It becomes the workspace root, and the repos are cloned into its
+`repos/` folder:
+
+```bash
+mkdir my-ws && cd my-ws
+```
+
 Describe your repos in `.workspace/registry.yaml`:
 
 ```yaml
-version: 1.0
-
 repos:
   shared-lib:
     url: git@github.com:your-org/shared-lib.git
@@ -70,18 +78,30 @@ repos:
   ml-models:
     url: git@github.com:your-org/ml-models.git
     depends_on: [shared-lib]
+
+# Optional: words in a task that point to a repo, for `gitweave suggest`
+suggestion_rules:
+  - keywords: [timeout, retry, http]
+    repos: [shared-lib]
+  - keywords: [auth, endpoint]
+    repos: [api-service]
+  - keywords: [model, training]
+    repos: [ml-models]
 ```
 
 Then clone everything into `repos/`:
 
 ```bash
-gitweave init
+gitweave setup
 ```
+
+It keeps your `registry.yaml` and clones every repo. With no registry yet, it writes a
+template to fill in and stops; run it again once the registry lists your repos.
 
 ## A typical change
 
 ```bash
-gitweave branch feature/add-auth --repos=all   # same branch in every repo
+gitweave branch feature/add-auth          # same branch in every repo
 # ...edit code in repos/shared-lib and repos/api-service...
 gitweave status                           # what changed, where
 gitweave commit -a -m "feat: add auth"    # commits only the repos that changed
@@ -89,6 +109,10 @@ gitweave push -u
 gitweave pr create                        # shared-lib first, then api-service; each links the other
 gitweave pr merge                         # merges in dependency order, stops on blockers
 ```
+
+`branch`, `commit` and `push` show what they will do and ask before doing it. Pass `-y` to
+skip the question, for example when an agent runs them. `commit -a` stages everything with
+`git add -A` first, so unlike `git commit -a` it also commits new, untracked files.
 
 ## Git pass-through
 
@@ -105,7 +129,7 @@ gitweave help rebase                      # git's own man page
 When the output is piped and more than one repo runs, the `[repo]` label lines go to stdout too,
 so scripts that expect raw git output should pass `--gw-no-label` or target one repo.
 Interactive commands such as `rebase -i` run one repo at a time. `gw` is a short alias
-for `gitweave`. Commands GitWeave defines itself (`init`, `status`, `diff`, `branch`,
+for `gitweave`. Commands GitWeave defines itself (`setup`, `status`, `diff`, `branch`,
 `checkout`, `commit`, `push`) don't pass through: see `gitweave <command> --help` for their
 options.
 
@@ -116,24 +140,31 @@ PR text:
 
 ```bash
 gitweave sync                              # pull every repo
-gitweave suggest "add a connect timeout"   # repos from your keyword rules and depends_on
-gitweave branch feature/timeout --repos=httpcore,httpx
-# ...edit...
-gitweave commit -a -m "feat: default connect timeout"
-gitweave pr describe httpx                 # the commits and diff a description is written from
+gitweave suggest "add a request timeout"   # repos from your keyword rules and depends_on
+gitweave branch feature/timeout            # every repo
+# ...edit repos/shared-lib and repos/api-service...
+gitweave commit -a -m "feat: default request timeout"
+gitweave push -u
+gitweave pr describe api-service           # context to write from: commits, diff, PR template
 gitweave pr create -s summaries.yaml       # one title and body per repo, written by you
 ```
+
+`pr describe` prints context, not a description. Read it, or pipe it to the model you use:
+`gitweave pr describe api-service | claude -p "Write a PR title and description for this change"`.
+The summaries file format is in [examples/summaries.yaml](examples/summaries.yaml).
+`pr create` skips repos whose branch has nothing new compared to `main`, like `ml-models` here.
 
 With quire and a model, the same steps get help. Steps marked `model` call it:
 
 ```bash
 gitweave wiki build                        # model, once: a wiki of every repo
 gitweave sync                              # model (Ollama): updates the wiki for repos with new commits
-gitweave suggest "add a connect timeout"   # also matches what each repo's code does
-gitweave suggest --deep "add a connect timeout"   # model: quire's agent, with file:line citations
-gitweave branch feature/timeout --repos=httpcore,httpx
+gitweave suggest "add a request timeout"   # also matches what each repo's code does
+gitweave suggest --deep "add a request timeout"   # model: quire's agent, with file:line citations
+gitweave branch feature/timeout
 # ...edit...
-gitweave commit -a -m "feat: default connect timeout"
+gitweave commit -a -m "feat: default request timeout"
+gitweave push -u
 gitweave pr describe --summaries summaries.yaml   # model: a title and body per repo
 gitweave pr create -s summaries.yaml --reviewers auto --wiki-notes
 ```
@@ -199,17 +230,17 @@ pattern. GitWeave only runs it on the workspace and reads what it writes.
 
 | Command | What it does |
 |---------|-------------|
-| `gitweave init` | Clone every repo in the registry into `repos/` |
+| `gitweave setup` | Clone every repo in the registry into `repos/` |
 | `gitweave status` | Branch, changes and ahead/behind for each repo |
 | `gitweave sync` | Pull the latest changes in every repo (skips branches with nothing to pull, says why) |
-| `gitweave branch <name>` / `checkout <branch>` | Same branch across repos (by default only repos with changes; `--repos=all` for every repo) |
+| `gitweave branch <name>` / `checkout <branch>` | Same branch across every repo (`--repos a,b` for some) |
 | `gitweave diff [--full]` | Summary or full diff across repos |
 | `gitweave commit -m <msg> [-a]` | Commit in every repo that has changes |
 | `gitweave push [-u]` | Push every repo that has new commits (sets the upstream on first push) |
 | `gitweave pr create` | Open cross-linked PRs in dependency order |
 | `gitweave pr merge` | Merge in dependency order, with checks |
 | `gitweave pr list` / `checks` / `review-status` | See PR state across repos |
-| `gitweave pr describe <repo>` | Package a diff for an AI agent (`--local`: write it with a model) |
+| `gitweave pr describe <repo>` | Print the context a PR description is written from (`--local`: a model writes it) |
 | `gitweave pr describe --summaries <file>` | A model writes a title and body per changed repo, for `pr create -s` |
 | `gitweave suggest <task>` | Which repos a task probably touches |
 | `gitweave wiki build` / `view` / `ask` | A wiki of the repos, built by quire (optional) |

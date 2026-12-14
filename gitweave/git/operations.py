@@ -262,7 +262,8 @@ class GitOperations:
             raise GitError(
                 f"Not a git repository: {repo_path}",
                 suggestion=(
-                    "Initialize git in this directory with `git init` or clone it with `gitweave init`."
+                    "Initialize git in this directory with `git init` "
+                    "or clone it with `gitweave setup`."
                 ),
                 repo_name=repo_name,
             ) from e
@@ -584,6 +585,12 @@ class GitOperations:
                     start_point = repo.remote().refs[from_branch]
                 else:
                     raise BranchNotFoundError(repo_name, from_branch)
+            elif not repo.head.is_valid():
+                raise GitError(
+                    "has no commits yet, so there is nothing to branch from",
+                    suggestion="Make a first commit in it, or leave it out with --repos.",
+                    repo_name=repo_name,
+                )
             else:
                 start_point = repo.head.commit
 

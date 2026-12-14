@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import click
 from rich.progress import Progress, SpinnerColumn, TextColumn
 
-from gitweave.cli.context import pass_context
+from gitweave.cli.context import err_console, pass_context
 from gitweave.cli.helpers import console, gitweave_error_handler
 from gitweave.core.exceptions import (
     CircularDependencyError,
@@ -62,6 +62,7 @@ def review_tui_command(
     Use --related-to to specify a specific PR and find its
     dependencies/dependents.
 
+    \b
     Examples:
         gitweave pr review-tui
 
@@ -72,7 +73,7 @@ def review_tui_command(
     try:
         from gitweave.review_tui import run_review_tui
     except ImportError as e:
-        console.print(
+        err_console.print(
             "[red]Error:[/red] Textual package not installed.\n\n"
             "[yellow]Suggestion:[/yellow] Install with: pip install textual"
         )
@@ -141,12 +142,9 @@ def review_tui_command(
         branch = ctx.github_ops.get_current_branch(ref_repo)
         if branch:
             for rel_repo in related_repos:
-                try:
-                    rel_pr = ctx.github_ops.get_pr_for_branch(rel_repo, branch)
-                    if rel_pr:
-                        prs[rel_repo] = rel_pr
-                except Exception:
-                    pass
+                rel_pr = ctx.github_ops.get_pr_for_branch(rel_repo, branch)
+                if rel_pr:
+                    prs[rel_repo] = rel_pr
 
     else:
         # Find PRs for current branch across all repos

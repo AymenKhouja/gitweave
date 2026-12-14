@@ -5,7 +5,7 @@ Commands are organized in this directory to separate provider-agnostic
 functionality from provider-specific features.
 
 Commands:
-    init: Initialize a new workspace
+    setup: Create a workspace and clone its repositories
     status: Show status of all repositories
     diff: Show changes across repositories
     sync: Sync repositories with remote
@@ -21,14 +21,14 @@ from __future__ import annotations
 # Import all commands for easy access
 from gitweave.cli.commands.branch import branch, checkout
 from gitweave.cli.commands.commit import commit
-from gitweave.cli.commands.init import init
+from gitweave.cli.commands.setup import setup
 from gitweave.cli.commands.status import diff, status
 from gitweave.cli.commands.suggest import suggest
 from gitweave.cli.commands.sync import push, sync
 
 __all__ = [
     # Init command
-    "init",
+    "setup",
     # Status commands
     "diff",
     "status",

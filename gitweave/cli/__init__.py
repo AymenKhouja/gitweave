@@ -87,7 +87,7 @@ def _register_commands() -> None:
     from gitweave.cli.commands.branch import branch, checkout
     from gitweave.cli.commands.commit import commit
     from gitweave.cli.commands.help import help_cmd
-    from gitweave.cli.commands.init import init
+    from gitweave.cli.commands.setup import setup
     from gitweave.cli.commands.status import diff, status
     from gitweave.cli.commands.suggest import suggest
     from gitweave.cli.commands.sync import push, sync
@@ -97,7 +97,7 @@ def _register_commands() -> None:
     from gitweave.cli.pr_router import pr_group
 
     # Register commands with _cli_group
-    _cli_group.add_command(init)
+    _cli_group.add_command(setup)
     _cli_group.add_command(status)
     _cli_group.add_command(diff)
     _cli_group.add_command(sync)
@@ -162,8 +162,16 @@ class GitWeaveGroup(click.Group):
             """Run a git command across workspace repositories."""
             ws_ctx: WorkspaceContext = ctx.find_root().obj
 
-            # Resolve repos
-            all_repo_names = ws_ctx.config.repo_names
+            # Resolve repos (a broken registry is a clean error, not a traceback)
+            from gitweave.cli.helpers import display_error
+            from gitweave.core.exceptions import GitWeaveError
+
+            try:
+                all_repo_names = ws_ctx.config.repo_names
+            except GitWeaveError as e:
+                display_error(e)
+                ctx.exit(1)
+                return
             if gw_repos == "all":
                 target_repos = all_repo_names
             else:
@@ -396,27 +404,39 @@ def _is_inside_repo(workspace_root: Path) -> bool:
 # =============================================================================
 
 
+# Commands git does not have: they run gitweave anywhere, since handing them to
+# git could only fail ("'pr' is not a git command"). Everything else is plain git
+# outside a workspace and inside a repo, which keeps ``alias git=gitweave`` safe.
+GITWEAVE_ONLY_COMMANDS = frozenset({"setup", "pr", "wiki", "suggest", "info"})
+
+
+def _command_name(args: list[str]) -> str | None:
+    """The first argument that is not an option: the command being run."""
+    return next((arg for arg in args if not arg.startswith("-")), None)
+
+
+def _hands_off_to_git(workspace_root: Path | None, args: list[str]) -> bool:
+    """Whether this invocation is plain git rather than gitweave."""
+    if _command_name(args) in GITWEAVE_ONLY_COMMANDS:
+        return False
+    return workspace_root is None or _is_inside_repo(workspace_root)
+
+
 def main() -> None:
     """Main entry point for the gitweave CLI.
 
     This function serves as the CLI entry point as defined in pyproject.toml.
-    When invoked outside a workspace (no ``.workspace/`` found) or inside a
-    specific repository directory, it delegates directly to the real git
-    binary.  Otherwise it launches the GitWeave CLI.
+    Outside a workspace (no ``.workspace/`` found) or inside one of its
+    repositories, it hands the command to the real git binary, except for
+    the commands git does not have (``GITWEAVE_ONLY_COMMANDS``, such as
+    ``setup``). Otherwise it launches the GitWeave CLI.
     """
-    workspace_root = _find_workspace_root_fast()
-
-    if workspace_root is None:
+    args = sys.argv[1:]
+    if _hands_off_to_git(_find_workspace_root_fast(), args):
         from gitweave.git.operations import get_real_git
 
         real_git = get_real_git()
-        os.execvp(real_git, [real_git, *sys.argv[1:]])
-
-    if _is_inside_repo(workspace_root):
-        from gitweave.git.operations import get_real_git
-
-        real_git = get_real_git()
-        os.execvp(real_git, [real_git, *sys.argv[1:]])
+        os.execvp(real_git, [real_git, *args])
 
     install_rich_traceback(
         show_locals=os.environ.get("GITWEAVE_DEBUG", "").lower() in ("1", "true", "yes")

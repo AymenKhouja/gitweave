@@ -6,14 +6,16 @@ across all repositories.
 
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING
 
 import click
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
-from gitweave.cli.context import pass_context
+from gitweave.cli.context import err_console, pass_context
 from gitweave.cli.helpers import console, gitweave_error_handler
+from gitweave.core.exceptions import GitWeaveError
 
 if TYPE_CHECKING:
     from gitweave.cli import WorkspaceContext
@@ -29,6 +31,7 @@ def list_command(ctx: WorkspaceContext) -> None:
     Shows all open PRs for the current branch in each repository,
     making it easy to track multi-repo work in progress.
 
+    \b
     Examples:
         gitweave pr list
     """
@@ -76,7 +79,8 @@ def list_command(ctx: WorkspaceContext) -> None:
                     )
 
             except Exception as e:
-                errors.append((repo, str(e)))
+                message = e.message if isinstance(e, GitWeaveError) else str(e)
+                errors.append((repo, message.removeprefix(f"[{repo}] ")))
                 progress.update(
                     task,
                     description=f"[red]FAIL[/red] {repo}: {e}",
@@ -103,7 +107,7 @@ def list_command(ctx: WorkspaceContext) -> None:
 
         console.print(table)
         console.print(f"\n[dim]Total: {len(pr_data)} open PR(s)[/dim]")
-    else:
+    elif not errors:
         console.print("[yellow]No open PRs found.[/yellow]")
         console.print(
             "[dim]Hint: Create PRs with 'gitweave pr create' after making "
@@ -111,9 +115,12 @@ def list_command(ctx: WorkspaceContext) -> None:
         )
 
     if errors:
-        console.print(
-            f"\n[yellow]Could not check {len(errors)} repositories.[/yellow]"
-        )
+        # A repo that could not be checked may well have a PR: never say "none"
+        noun = "repository" if len(errors) == 1 else "repositories"
+        err_console.print(f"\n[red]Error:[/red] could not check {len(errors)} {noun}:")
+        for repo, message in errors:
+            err_console.print(f"  {repo}: {message}", markup=False, highlight=False)
+        sys.exit(1)
 
 
 __all__ = ["plugin"]
